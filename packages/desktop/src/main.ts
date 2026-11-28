@@ -317,6 +317,21 @@ async function openOrigin(originDir: string): Promise<void> {
   session.defaultSession.webRequest.onBeforeSendHeaders({ urls: [`${base}/*`] }, (details, callback) => {
     callback({ requestHeaders: { ...details.requestHeaders, "x-nularche-token": SESSION_TOKEN } });
   });
+  // İzinler: yalnızca uygulamanın kendi sayfası ve yalnızca ses için mikrofon (sesli not, Eidolon ile konuşma) ve
+  // panoya yazma; kamera, ekran, konum, bildirim ve diğer izinler reddedilir.
+  const own = (url: string | undefined) => !!url && (url === base || url.startsWith(`${base}/`));
+  session.defaultSession.setPermissionRequestHandler((wc, permission, callback, details) => {
+    const fromApp = own(details.requestingUrl) || own(wc.getURL());
+    if (permission === "media") {
+      const types = (details as { mediaTypes?: string[] }).mediaTypes ?? [];
+      return callback(fromApp && types.length > 0 && types.every((t) => t === "audio"));
+    }
+    callback(fromApp && (permission === "clipboard-sanitized-write" || permission === "clipboard-read" || permission === "fullscreen"));
+  });
+  session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
+    const fromApp = requestingOrigin === base || requestingOrigin === new URL(base).origin;
+    return fromApp && (permission === "media" || permission === "clipboard-sanitized-write" || permission === "clipboard-read" || permission === "fullscreen");
+  });
   origin = await loadOrigin(server.store.root);
   await aiHooks?.resetBaseline();
   calendarHooks?.onOriginChanged();

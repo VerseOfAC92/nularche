@@ -23,6 +23,7 @@ import { readPrefs, readSnippets, writePrefs } from "../../core/src/prefs.ts";
 import { compileManuscript } from "../../core/src/manuscript.ts";
 import type { CommentStore } from "../../core/src/comments.ts";
 import { CAPTURE_KINDS, captureText, promoteCapture, readCaptureConfig, writeCaptureConfig, type CaptureKind } from "../../core/src/capture.ts";
+import { AiMemory } from "../../core/src/ai-memory.ts";
 
 export type ApiEvent = "change" | "ai" | "comments";
 
@@ -315,8 +316,55 @@ export function createApi(ctx: ApiContext): Api {
             selection: str(b.selection),
             language: isReplyLanguage(b.language) ? b.language : undefined,
             readOnly: b.readOnly === true,
+            thread: str(b.thread),
+            preview: b.preview === true,
+            voice: b.voice === true,
           }),
         );
+      }
+      // Önizleme önerileri: uygula ya da vazgeç (uygulanan değişiklik geri alınabilir).
+      if (method === "POST" && parts[1] === "requests" && parts[3] === "apply") {
+        const b = await readJson(request);
+        return json(200, await activity.applyProposal(store, parts[2], str(b.proposal) ?? ""));
+      }
+      if (method === "POST" && parts[1] === "requests" && parts[3] === "discard") {
+        const b = await readJson(request);
+        return json(200, await activity.discardProposal(parts[2], str(b.proposal) ?? ""));
+      }
+      // Nularche AI'nın hatırlamak istediği bilgi: kullanıcı onaylarsa Hypomnema'ya eklenir.
+      if (method === "POST" && parts[1] === "requests" && parts[3] === "memory") {
+        const b = await readJson(request);
+        const req = await activity.getRequest(parts[2]);
+        const m = req.memoryProposals?.find((x) => x.id === str(b.proposal));
+        if (!m) throw new NodeError("not_found", "proposal_not_found");
+        if (b.action === "save" && m.status === "pending") await new AiMemory(store.root).add({ text: m.text, category: m.category, source: "ai" });
+        return json(200, await activity.resolveMemoryProposal(parts[2], m.id, b.action === "save" ? "saved" : "dismissed"));
+      }
+      // Hypomnema: Ayarlar → Nularche AI Hafızası.
+      if (parts[1] === "memory") {
+        const memory = new AiMemory(store.root);
+        if (method === "GET" && parts.length === 2) return json(200, { entries: await memory.list(), location: await memory.location() });
+        if (method === "POST" && parts.length === 2) {
+          const b = await readJson(request);
+          return json(201, await memory.add({ text: b.text, category: b.category, source: "user" }));
+        }
+        if (method === "DELETE" && parts.length === 2) {
+          await memory.clear();
+          return json(200, { ok: true });
+        }
+        if (method === "POST" && parts[2] === "location" && parts.length === 3) {
+          const b = await readJson(request);
+          await memory.setLocation(b.location === "local" ? "local" : "synced");
+          return json(200, { location: await memory.location() });
+        }
+        if (method === "PUT" && parts.length === 3) {
+          const b = await readJson(request);
+          return json(200, await memory.update(parts[2], { text: b.text, category: b.category }));
+        }
+        if (method === "DELETE" && parts.length === 3) {
+          await memory.remove(parts[2]);
+          return json(200, { ok: true });
+        }
       }
       if (method === "POST" && parts[1] === "clear") {
         return json(200, await activity.clearHistory());

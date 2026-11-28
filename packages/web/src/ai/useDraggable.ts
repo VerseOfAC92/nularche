@@ -35,6 +35,8 @@ export function useDraggable(key: string) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<Pos | null>(() => load(key));
   const [dragging, setDragging] = useState(false);
+  /** Son basışta öğe gerçekten taşındı mı (tıklamayı sürüklemeden ayırmak için). */
+  const moved = useRef(false);
 
   const save = useCallback(
     (p: Pos | null) => {
@@ -59,6 +61,7 @@ export function useDraggable(key: string) {
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLElement>) => {
+      moved.current = false;
       if (e.button !== 0 || (e.target as HTMLElement).closest("button, input, textarea, a, select")) return;
       const el = ref.current;
       if (!el) return;
@@ -67,8 +70,12 @@ export function useDraggable(key: string) {
       const dx = e.clientX - rect.left;
       const dy = e.clientY - rect.top;
       let last: Pos = { x: rect.left, y: rect.top };
-      setDragging(true);
+      const start = { x: e.clientX, y: e.clientY };
       const move = (ev: PointerEvent) => {
+        // Birkaç piksellik kıpırdama tıklamadır, sürükleme değil.
+        if (!moved.current && Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4) return;
+        if (!moved.current) setDragging(true);
+        moved.current = true;
         last = clamp({ x: ev.clientX - dx, y: ev.clientY - dy }, el);
         setPos(last);
       };
@@ -77,7 +84,7 @@ export function useDraggable(key: string) {
         window.removeEventListener("pointerup", up);
         window.removeEventListener("pointercancel", up);
         setDragging(false);
-        save(last);
+        if (moved.current) save(last);
       };
       window.addEventListener("pointermove", move);
       window.addEventListener("pointerup", up);
@@ -96,5 +103,5 @@ export function useDraggable(key: string) {
   );
 
   const style: CSSProperties | undefined = pos ? { left: pos.x, top: pos.y, right: "auto", bottom: "auto" } : undefined;
-  return { ref, style, dragging, onPointerDown, reset };
+  return { ref, style, dragging, onPointerDown, reset, pos, wasDragged: () => moved.current };
 }

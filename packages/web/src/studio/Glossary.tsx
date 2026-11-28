@@ -59,6 +59,14 @@ export const GLOSSARY: { group: StringKey; terms: Term[] }[] = [
       ["Claritas", "gauge", "gloss.claritas"],
     ],
   },
+  {
+    group: "gloss.groupCompanion",
+    terms: [
+      ["Eidolon", "mood-smile", "gloss.eidolon"],
+      ["Hypomnema", "brain", "gloss.hypomnema"],
+      ["Prooimion", "sun", "gloss.prooimion"],
+    ],
+  },
 ];
 
 export function Glossary({ compact = false }: { compact?: boolean }) {

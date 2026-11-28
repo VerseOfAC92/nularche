@@ -18,7 +18,7 @@ export const APP_CSP = [
   "img-src 'self' data: blob: https:",
   "media-src 'self' data: blob: https:",
   "font-src 'self' data:",
-  "connect-src 'self' https://www.googleapis.com https://accounts.google.com/gsi/ https://generativelanguage.googleapis.com",
+  "connect-src 'self' https://www.googleapis.com https://accounts.google.com/gsi/ https://generativelanguage.googleapis.com wss://generativelanguage.googleapis.com/ws/",
   "worker-src 'self' blob:",
   "frame-src https://accounts.google.com/gsi/ https://www.youtube-nocookie.com https://www.youtube.com",
   "object-src 'none'",

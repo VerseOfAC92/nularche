@@ -370,6 +370,12 @@ function derivedId(seed: string): string {
 
 const iso = (ms: number) => new Date(ms).toISOString();
 
+/** Gövdenin sonuna metin eklenmiş hâli: boş satırla ayrılır (gövde boşsa ayraç yok). */
+export function appendedBody(body: string, text: string): string {
+  const sep = body.trim() === "" ? "" : body.endsWith("\n\n") ? "" : body.endsWith("\n") ? "\n" : "\n\n";
+  return `${body}${sep}${text}`;
+}
+
 /** Mühürlü notun diskteki frontmatter'ı: kimlik, zamanlar ve kilit alanları dışında hiçbir şey açık yazılmaz. */
 function sealedFrontmatter(fm: Frontmatter): Frontmatter {
   const out: Frontmatter = { id: fm.id, title: SEALED_TITLE, created: fm.created, updated: fm.updated };
@@ -894,8 +900,7 @@ export class NodeStore {
   async append(ref: string, text: string, baseRevision?: string): Promise<NodeDoc> {
     const current = await this.find(ref);
     this.checkRevision(current.meta, baseRevision);
-    const sep = current.body.trim() === "" ? "" : current.body.endsWith("\n\n") ? "" : current.body.endsWith("\n") ? "\n" : "\n\n";
-    return this.update(current.meta.id, { body: `${current.body}${sep}${text}` });
+    return this.update(current.meta.id, { body: appendedBody(current.body, text) });
   }
 
   /** `newParentNodeId`: üst Node id'si, kök (Arche yapmak) için null, gelen kutusu için `SHADOW`. */

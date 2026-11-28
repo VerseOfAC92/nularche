@@ -8,6 +8,7 @@ import { STRINGS_19 } from "./strings19.ts";
 import { STRINGS_20 } from "./strings20.ts";
 import { STRINGS_21 } from "./strings21.ts";
 import { STRINGS_22 } from "./strings22.ts";
+import { STRINGS_23 } from "./strings23.ts";
 
 export const STRINGS = {
   ...STRINGS_15,
@@ -18,6 +19,7 @@ export const STRINGS = {
   ...STRINGS_20,
   ...STRINGS_21,
   ...STRINGS_22,
+  ...STRINGS_23,
   "action.expand": { tr: "Genişlet", en: "Expand" },
   "action.expand.do": { tr: "Notları açık, düzenli ve daha ayrıntılı bir metne dönüştür; uygun başlıklar ve listeler kullan, bilgi uydurma.", en: "Turn the notes into clear, organized and more detailed text; use suitable headings and lists, and do not invent facts." },
   "action.fix": { tr: "Düzelt", en: "Fix" },

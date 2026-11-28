@@ -70,7 +70,7 @@ export interface NodeViewProps {
   onToast: (msg: string) => void;
   onGone: () => void;
   /** Nularche AI'a bağlam: açık Node ve seçili metin. */
-  onContext: (ctx: { nodeId: string; nodeTitle: string; selection?: string }) => void;
+  onContext: (ctx: { nodeId: string; nodeTitle: string; selection?: string; sealed?: boolean }) => void;
   onOpenAI: () => void;
   /** Bir #etikete tıklanınca (⌘/Ctrl ile) o etiketin not listesi. */
   onOpenTag?: (tag: string) => void;
@@ -309,7 +309,7 @@ export function NodeView(props: NodeViewProps) {
 
   // Nularche AI'a açık Node'u bildir.
   useEffect(() => {
-    if (doc && !propsRef.current.secondary) propsRef.current.onContext({ nodeId: doc.id, nodeTitle: title || doc.title });
+    if (doc && !propsRef.current.secondary) propsRef.current.onContext({ nodeId: doc.id, nodeTitle: title || doc.title, ...(doc.sealed ? { sealed: true } : {}) });
   }, [doc?.id, title]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Yorumlar (editörde vurgulanır); kilitli notlarda yüklenmez.

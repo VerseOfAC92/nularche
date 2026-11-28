@@ -171,6 +171,14 @@ export interface DesktopBridge {
   /** Başarısız ya da takılı isteği yeniden işler. */
   autoRetry(requestId: string): Promise<{ ok: boolean; status?: string; error?: string }>;
   autoCancel?(requestId: string, reply: string): Promise<{ ok: boolean; error?: string }>;
+  /** Sesli konuşma (Gemini Live); başarısızsa neden (quota → ikinci yol). */
+  voiceStart?(input: { lang?: string; voice?: string; thread?: string; record?: boolean }): Promise<{ ok: boolean; reason?: "quota" | "auth" | "model" | "network" | "closed" | "nokey"; error?: string }>;
+  voiceAudio?(chunk: string): void;
+  voiceEnd?(): Promise<void> | void;
+  voiceSay?(text: string): Promise<void> | void;
+  voiceStop?(): Promise<void> | void;
+  transcribeVoice?(data: string, mime: string, language: string): Promise<{ ok: boolean; text?: string; error?: string; quota?: boolean }>;
+  onVoiceEvent?(cb: (ev: VoiceEvent) => void): () => void;
   /** AI uygulamasını yeniden başlatır (Claude Desktop: kapat + aç; diğerleri: aç). */
   aiRestart(launcher: LauncherId): Promise<{ ok: boolean; error?: string }>;
   aiOpen(launcher: LauncherId, prompt: string | null): Promise<{ opened: boolean; message?: string }>;
@@ -289,7 +297,35 @@ export type CalendarBridge = Pick<
 >;
 
 /** Nularche AI otomatik modunun (Gemini) köprü yüzü: masaüstünde preload, web sürümünde tarayıcı (web/ai-web.ts). */
-export type AutoBridge = Required<Pick<DesktopBridge, "autoStatus" | "autoSetKey" | "autoClear" | "autoEnable" | "autoRun" | "autoRetry" | "autoCancel" | "transcribe">>;
+export type AutoBridge = Required<
+  Pick<
+    DesktopBridge,
+    | "autoStatus"
+    | "autoSetKey"
+    | "autoClear"
+    | "autoEnable"
+    | "autoRun"
+    | "autoRetry"
+    | "autoCancel"
+    | "transcribe"
+    | "voiceStart"
+    | "voiceAudio"
+    | "voiceEnd"
+    | "voiceSay"
+    | "voiceStop"
+    | "transcribeVoice"
+    | "onVoiceEvent"
+  >
+>;
+
+/** Sesli oturumdan gelen olaylar (server/src/auto-service.ts VoiceEvent ile aynı). */
+export type VoiceEvent =
+  | { type: "audio"; data: string; mime: string }
+  | { type: "transcript"; who: "user" | "model"; text: string }
+  | { type: "turn"; requestId: string | null }
+  | { type: "thinking" }
+  | { type: "interrupted" }
+  | { type: "end"; reason: "quota" | "auth" | "model" | "network" | "closed"; detail?: string };
 
 /** Web sürümünün açık oturumu (web/boot.ts kurar; masaüstünde yoktur). */
 export interface WebSession {

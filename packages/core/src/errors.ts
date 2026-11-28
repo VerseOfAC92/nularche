@@ -66,6 +66,15 @@ export const NODE_ERROR_TEXT = {
   // Crypta (tam şifreli Arche)
   crypta_not_full: { tr: () => "Bu Arche tam şifreli değil.", en: () => "This Arche isn't fully encrypted." },
   crypta_locked: { tr: () => "Şifreli Arche kilitli; önce parolasıyla açın.", en: () => "The encrypted Arche is locked; open it with its password first." },
+  // Hypomnema (Nularche AI hafızası) ve önizleme önerileri
+  memory_empty: { tr: () => "Hafıza kaydı boş olamaz.", en: () => "A memory can't be empty." },
+  memory_full: { tr: (v) => `Hafızada en fazla ${v.max} kayıt olabilir; önce birkaçını silin.`, en: (v) => `The memory can hold at most ${v.max} entries; delete some first.` },
+  memory_not_found: { tr: () => "Hafıza kaydı bulunamadı.", en: () => "The memory entry wasn't found." },
+  proposal_not_found: { tr: () => "Önerilen değişiklik bulunamadı.", en: () => "The proposed change wasn't found." },
+  proposal_stale: {
+    tr: (v) => `“${v.title}” öneriden sonra değişti; değişiklik uygulanmadı. Nularche AI'dan yeniden isteyin.`,
+    en: (v) => `“${v.title}” changed after the proposal; the change wasn't applied. Ask Nularche AI again.`,
+  },
   // Marginalia
   comment_needs_quote: { tr: () => "Yorum için metin seçilmeli.", en: () => "Select some text to comment on." },
   comment_locked: { tr: () => "Kilitli notlara yorum eklenemez ve okunamaz.", en: () => "Comments on locked notes can't be added or read." },

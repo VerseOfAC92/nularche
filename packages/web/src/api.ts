@@ -118,6 +118,42 @@ export interface AiRequest {
   undoneAt?: number;
   cancelled?: boolean;
   readOnly?: boolean;
+  thread?: string;
+  preview?: boolean;
+  proposals?: AiProposal[];
+  memoryProposals?: AiMemoryProposal[];
+  voice?: boolean;
+}
+
+/** Nularche AI'nın önizleme önerisi (core/src/ai-activity.ts ile aynı sözleşme). */
+export interface AiProposal {
+  id: string;
+  kind: "update" | "append" | "rearrange" | "create";
+  nodeId?: string;
+  title: string;
+  newTitle?: string;
+  parentNodeId?: string | null;
+  before: string;
+  after: string;
+  baseRevision?: string;
+  status: "pending" | "applied" | "discarded" | "stale";
+}
+
+export interface AiMemoryProposal {
+  id: string;
+  text: string;
+  category: string;
+  status: "pending" | "saved" | "dismissed";
+}
+
+/** Hypomnema kaydı (core/src/ai-memory.ts). */
+export interface MemoryEntry {
+  id: string;
+  text: string;
+  category: "identity" | "preferences" | "projects" | "people" | "notes";
+  source: "user" | "ai";
+  createdAt: number;
+  updatedAt: number;
 }
 
 export interface TagCount {
@@ -331,8 +367,28 @@ const rawApi = {
   wikiTerms: () => request<{ terms: WikiTerm[] }>("GET", "/api/wiki-terms").then((r) => r.terms),
   aiState: () =>
     request<{ clients: { name: string; provider: string | null; firstSeen: number; lastSeen: number }[]; requests: AiRequest[] }>("GET", "/api/ai"),
-  aiRequest: (input: { provider: string | null; label: string; instruction: string; nodeId?: string; nodeTitle?: string; selection?: string; language?: string; readOnly?: boolean }) =>
-    request<AiRequest>("POST", "/api/ai/requests", input),
+  aiRequest: (input: {
+    provider: string | null;
+    label: string;
+    instruction: string;
+    nodeId?: string;
+    nodeTitle?: string;
+    selection?: string;
+    language?: string;
+    readOnly?: boolean;
+    thread?: string;
+    preview?: boolean;
+    voice?: boolean;
+  }) => request<AiRequest>("POST", "/api/ai/requests", input),
+  aiApply: (id: string, proposal: string) => request<{ proposal: AiProposal; nodeId?: string }>("POST", `/api/ai/requests/${enc(id)}/apply`, { proposal }),
+  aiDiscard: (id: string, proposal: string) => request<AiProposal>("POST", `/api/ai/requests/${enc(id)}/discard`, { proposal }),
+  aiMemoryAnswer: (id: string, proposal: string, action: "save" | "dismiss") => request<AiMemoryProposal>("POST", `/api/ai/requests/${enc(id)}/memory`, { proposal, action }),
+  memory: () => request<{ entries: MemoryEntry[]; location: "synced" | "local" }>("GET", "/api/ai/memory"),
+  memoryAdd: (text: string, category: string) => request<MemoryEntry>("POST", "/api/ai/memory", { text, category }),
+  memoryUpdate: (id: string, patch: { text?: string; category?: string }) => request<MemoryEntry>("PUT", `/api/ai/memory/${enc(id)}`, patch),
+  memoryRemove: (id: string) => request<unknown>("DELETE", `/api/ai/memory/${enc(id)}`),
+  memoryClear: () => request<unknown>("DELETE", "/api/ai/memory"),
+  memoryLocation: (location: "synced" | "local") => request<{ location: "synced" | "local" }>("POST", "/api/ai/memory/location", { location }),
   aiClear: () => request<{ archived: number; kept: number }>("POST", "/api/ai/clear"),
   aiCancel: (id: string, reply: string) => request<AiRequest>("POST", `/api/ai/requests/${enc(id)}/cancel`, { reply }),
   aiUndo: (id: string) => request<{ restored: string[]; skipped: string[] }>("POST", `/api/ai/requests/${enc(id)}/undo`),

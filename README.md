@@ -949,6 +949,9 @@ rm -rf ~/Library/Preferences/io.nularche.app ~/Library/Application\ Support/Nula
 | **Speculum** | A live query block that lists notes by tag, Arche or property. |
 | **Anamnesis** | Flashcards from `Question :: Answer` lines, reviewed with FSRS spaced repetition. |
 | **Claritas** | The readability score next to the word count. |
+| **Eidolon** | The hologram face of Nularche AI; click it to chat by text or voice (Turkish and English). |
+| **Hypomnema** | Nularche AI's memory: short facts you approved, managed in Settings → AI. |
+| **Prooimion** | Today's summary, offered on the first launch of the day. |
 
 ## Development
 

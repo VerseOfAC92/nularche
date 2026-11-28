@@ -215,6 +215,7 @@ export function registerAiIpc(ctx: AiContext): { onActivity: () => void; resetBa
     text: (k) => d(k),
     lang: desktopLang,
     api: process.env.NULARCHE_GEMINI_API || undefined,
+    liveUrl: process.env.NULARCHE_GEMINI_LIVE || undefined,
     key: {
       available: canEncrypt,
       async read() {
@@ -241,6 +242,18 @@ export function registerAiIpc(ctx: AiContext): { onActivity: () => void; resetBa
   ipcMain.handle("nularche:auto-run", (_e, requestId: unknown) => auto.run(requestId));
   ipcMain.handle("nularche:auto-cancel", (_e, requestId: unknown, reply: unknown) => auto.cancel(requestId, reply));
   ipcMain.handle("nularche:auto-retry", (_e, requestId: unknown) => auto.retry(requestId));
+  // Sesli konuşma: oturum ana süreçte (anahtar arayüze verilmez); ses ve olaylar pencereyle IPC üzerinden akar.
+  ipcMain.handle("nularche:voice-start", (e, input: unknown) => {
+    const sender = e.sender;
+    return auto.voiceStart((input ?? {}) as Record<string, unknown>, (ev) => {
+      if (!sender.isDestroyed()) sender.send("nularche:voice-event", ev);
+    });
+  });
+  ipcMain.on("nularche:voice-audio", (_e, chunk: unknown) => auto.voiceAudio(chunk));
+  ipcMain.handle("nularche:voice-end", () => auto.voiceEnd());
+  ipcMain.handle("nularche:voice-say", (_e, text: unknown) => auto.voiceSay(text));
+  ipcMain.handle("nularche:voice-stop", () => auto.voiceStop());
+  ipcMain.handle("nularche:voice-transcribe", (_e, data: unknown, mime: unknown, language: unknown) => auto.transcribeVoice(data, mime, language));
   ipcMain.handle("nularche:transcribe", (_e, rel: unknown, mode: unknown, language: unknown) => auto.transcribe(rel, mode, language));
 
   ipcMain.handle("nularche:ai-download", (_e, url: unknown) => {
