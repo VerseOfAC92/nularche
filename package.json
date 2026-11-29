@@ -28,6 +28,7 @@
     "build:pages": "node scripts/build-site.ts --check && node scripts/build-web.ts --out site/app",
     "check:web-app": "node scripts/web-platform/check-web-app.ts",
     "check:web-google": "node scripts/web-platform/check-web-google.ts",
+    "check:site": "node scripts/check-site.ts",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write packages scripts",
     "connect": "node scripts/connect-ai.ts",
