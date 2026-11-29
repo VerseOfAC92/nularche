@@ -3,13 +3,15 @@
 // bağlantıları README'de ya da sitede gerçekten olan bir bölüme gider.
 
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { test } from "node:test";
 import { normalize, rank } from "../../../scripts/site/answer.ts";
 import { KNOWLEDGE, SUGGESTED } from "../../../scripts/site/knowledge.ts";
 
 const root = path.resolve(import.meta.dirname, "../../..");
+// Depodaki README ve site dosyaları her zaman gerçek diskten okunur: web platform testlerinde (`npm run
+// test:web-platform`) node:fs/promises bellek içi dosya sistemiyle değiştirilir; yerleşik modül yükleyici kancasını atlar.
+const { readFile } = process.getBuiltinModule("node:fs/promises");
 
 test("sadeleştirme: Türkçe harfler ve büyük harf", () => {
   assert.equal(normalize("Şifreleme İÇİN Yapay Zekâ?"), "sifreleme icin yapay zeka");
