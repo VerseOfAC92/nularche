@@ -8,6 +8,7 @@ import { headersFile } from "./site-headers.ts";
 import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { build } from "esbuild";
 import { Marked } from "marked";
 import { projectRoot } from "../packages/core/src/config.ts";
 
@@ -59,16 +60,32 @@ ${body}
  * Önbellek: stil ve betik dosyalarının adresine içeriklerinin özeti eklenir (`site.css?v=…`). Dosya değişince adres de
  * değişir; siteyi daha önce açmış tarayıcılar eski dosyayı kullanmaz.
  */
-const stamp = async (rel: string) => `/${rel}?v=${createHash("sha256").update(await readFile(path.join(site, rel))).digest("hex").slice(0, 10)}`;
+const stamp = async (rel: string, data?: string) => `/${rel}?v=${createHash("sha256").update(data ?? (await readFile(path.join(site, rel)))).digest("hex").slice(0, 10)}`;
+
+/** Sağ alttaki Eidolon: uygulamadaki çizim koduyla tek dosyada derlenir (scripts/site/eidolon-site.ts). */
+const eidolon = await build({
+  entryPoints: [path.join(root, "scripts/site/eidolon-site.ts")],
+  bundle: true,
+  write: false,
+  minify: true,
+  format: "iife",
+  target: "es2020",
+  legalComments: "none",
+  logLevel: "silent",
+});
+const EIDOLON_JS = eidolon.outputFiles[0].text;
 const CSS = await stamp("assets/site.css");
 const JS = await stamp("assets/site.js");
+const EID = await stamp("assets/eidolon.js", EIDOLON_JS);
 const index = (await readFile(path.join(site, "index.html"), "utf8"))
   .replace(/\/assets\/site\.css(\?v=\w+)?/g, CSS)
-  .replace(/\/assets\/site\.js(\?v=\w+)?/g, JS);
+  .replace(/\/assets\/site\.js(\?v=\w+)?/g, JS)
+  .replace(/\/assets\/eidolon\.js(\?v=\w+)?/g, EID);
 
 const outputs: [string, string | Buffer][] = [
   ["_headers", headersFile()],
   ["index.html", index],
+  ["assets/eidolon.js", EIDOLON_JS],
   ["privacy/index.html", privacyPage(await readFile(path.join(root, "PRIVACY.md"), "utf8"), CSS)],
 ];
 for (const [to, from] of Object.entries(SITE_IMAGES)) outputs.push([to, await readFile(path.join(root, from))]);
