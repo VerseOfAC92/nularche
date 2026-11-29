@@ -77,6 +77,8 @@ export class VoiceController {
   private output: AudioContext | null = null;
   private processor: ScriptProcessorNode | null = null;
   private playAt = 0;
+  /** Önceki ses parçasından artan tek bayt (16 bit örnekler parça sınırında bölünebilir). */
+  private carry: number | null = null;
   private playing = new Set<AudioBufferSourceNode>();
   private unsub: (() => void) | null = null;
   private listeners = new Set<() => void>();
@@ -134,9 +136,13 @@ export class VoiceController {
     this.startFallback();
   }
 
-  /** Metni Eidolon'un sesiyle okur: önce Gemini Live, olmazsa sistem sesi. Mikrofon açılmaz. */
-  async speak(text: string): Promise<void> {
-    if (!this.stopped) return;
+  /**
+   * Metni Eidolon'un sesiyle okur: önce Gemini Live, olmazsa sistem sesi. Mikrofon açılmaz.
+   * `sample`: ses önizlemesi (Ayarlar). Metin olduğu gibi okunur; Live kullanılamazsa sistem sesine geçilmez (sistem
+   * sesi seçilen Gemini sesini tanıtmaz), false döner.
+   */
+  async speak(text: string, o: { sample?: boolean } = {}): Promise<boolean> {
+    if (!this.stopped) return false;
     this.stopped = false;
     this.speakOnly = true;
     this.turnDone = false;
@@ -144,25 +150,38 @@ export class VoiceController {
     const res = await this.bridge
       .voiceStart({ lang: this.o.lang, voice: this.o.voice, record: false })
       .catch(() => ({ ok: false }) as { ok: boolean });
-    if (this.stopped) return;
+    if (this.stopped) return false;
     if (res.ok) {
       this.path = "live";
       this.unsub = this.bridge.onVoiceEvent((ev) => this.onEvent(ev));
       const done = new Promise<void>((r) => (this.speakDone = r));
       const lang = this.o.lang === "auto" ? this.o.uiLang : this.o.lang;
-      await this.bridge.voiceSay(
-        `${lang === "tr" ? "Aşağıdaki günlük özeti kullanıcıya Türkçe, doğal bir sesle oku; hiçbir şey ekleme ya da çıkarma" : "Read the following daily summary to the user aloud in English, naturally; don't add or remove anything"}:\n\n${text}`,
-      );
-      // En fazla iki dakika: cevap gelmezse sistem sesine geçilir.
-      const timedOut = await Promise.race([done.then(() => false), new Promise<boolean>((r) => window.setTimeout(() => r(true), 120_000))]);
-      if (!timedOut || this.stopped) return this.stop();
+      const lead = o.sample
+        ? lang === "tr"
+          ? "Aşağıdaki cümleyi aynen, doğal bir sesle söyle; başka hiçbir şey söyleme"
+          : "Say the following sentence exactly, naturally; say nothing else"
+        : lang === "tr"
+          ? "Aşağıdaki günlük özeti kullanıcıya Türkçe, doğal bir sesle oku; hiçbir şey ekleme ya da çıkarma"
+          : "Read the following daily summary to the user aloud in English, naturally; don't add or remove anything";
+      await this.bridge.voiceSay(`${lead}:\n\n${text}`);
+      // En fazla iki dakika (önizlemede 30 sn): cevap gelmezse sistem sesine geçilir.
+      const timedOut = await Promise.race([done.then(() => false), new Promise<boolean>((r) => window.setTimeout(() => r(true), o.sample ? 30_000 : 120_000))]);
+      if (!timedOut || this.stopped) {
+        this.stop();
+        return !timedOut;
+      }
     }
-    if (this.stopped) return;
+    if (this.stopped) return false;
+    if (o.sample) {
+      this.stop();
+      return false;
+    }
     this.path = "fallback";
     this.set("speaking");
     const ok = await speakWithSystem(text, replyLanguage(text, this.o.lang, this.o.uiLang), this.level);
     if (!ok) this.o.onNotice("voice.noSystemVoice");
     this.stop();
+    return ok;
   }
 
   stop(): void {
@@ -243,29 +262,67 @@ export class VoiceController {
     }
   }
 
+  /**
+   * Live'ın 16 bit PCM parçalarını kesintisiz çalar. Cızırtıya yol açan üç şey önlenir:
+   *  - Çıkış bağlamı akışın örnekleme hızında açılır; her parça ayrı ayrı yeniden örneklenmez (parça sınırında tık).
+   *  - Parça tek sayıda bayt içerirse artan bayt sonraki parçaya eklenir (örnekler kaymaz, gürültü olmaz).
+   *  - Ses arka arkaya gelmezse (IPC/ağ gecikmesi) yeniden başlarken 120 ms tampon bırakılır ve parça kısa bir
+   *    yumuşak girişle başlar.
+   */
   private play(base64: string, mime: string) {
     const rate = Number(/rate=(\d+)/.exec(mime)?.[1] ?? 24000);
-    this.output ??= new AudioContext();
+    if (this.output && this.output.sampleRate !== rate) {
+      this.stopPlayback();
+      void this.output.close().catch(() => undefined);
+      this.output = null;
+    }
+    if (!this.output) {
+      try {
+        this.output = new AudioContext({ sampleRate: rate });
+      } catch {
+        this.output = new AudioContext();
+      }
+    }
     const out = this.output;
-    const bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
-    const pcm = new Int16Array(bytes.buffer, 0, Math.floor(bytes.length / 2));
-    const buf = out.createBuffer(1, pcm.length, rate);
+    let bytes = Uint8Array.from(atob(base64), (c) => c.charCodeAt(0));
+    if (this.carry !== null) {
+      const joined = new Uint8Array(bytes.length + 1);
+      joined[0] = this.carry;
+      joined.set(bytes, 1);
+      bytes = joined;
+      this.carry = null;
+    }
+    if (bytes.length % 2) {
+      this.carry = bytes[bytes.length - 1];
+      bytes = bytes.subarray(0, bytes.length - 1);
+    }
+    if (!bytes.length) return;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const n = bytes.length / 2;
+    const buf = out.createBuffer(1, n, rate);
     const ch = buf.getChannelData(0);
     let sum = 0;
-    for (let i = 0; i < pcm.length; i++) {
-      ch[i] = pcm[i] / 32768;
+    for (let i = 0; i < n; i++) {
+      ch[i] = view.getInt16(i * 2, true) / 32768;
       sum += ch[i] * ch[i];
     }
-    const rms = Math.min(1, Math.sqrt(sum / Math.max(1, pcm.length)) * 5);
+    const now = out.currentTime;
+    const gap = this.playAt < now + 0.005;
+    if (gap) {
+      // Akış yeni başladı ya da arada boşluk oldu: yumuşak giriş (≈4 ms) ve tampon.
+      const fade = Math.min(n, Math.round(rate * 0.004));
+      for (let i = 0; i < fade; i++) ch[i] *= i / fade;
+    }
+    const rms = Math.min(1, Math.sqrt(sum / Math.max(1, n)) * 5);
     const node = out.createBufferSource();
     node.buffer = buf;
     node.connect(out.destination);
-    const at = Math.max(out.currentTime + 0.02, this.playAt);
+    const at = gap ? now + 0.12 : this.playAt;
     node.start(at);
     this.playAt = at + buf.duration;
     this.playing.add(node);
     if (this.mode !== "speaking") this.set("speaking");
-    window.setTimeout(() => (this.level.current = rms), Math.max(0, (at - out.currentTime) * 1000));
+    window.setTimeout(() => (this.level.current = rms), Math.max(0, (at - now) * 1000));
     node.onended = () => {
       this.playing.delete(node);
       if (!this.playing.size && this.mode === "speaking" && !this.stopped) {
@@ -289,6 +346,7 @@ export class VoiceController {
     }
     this.playing.clear();
     this.playAt = 0;
+    this.carry = null;
   }
 
   // --- İkinci yol: yazıya çevirme + sistem sesi ----------------------------------------------------------------------

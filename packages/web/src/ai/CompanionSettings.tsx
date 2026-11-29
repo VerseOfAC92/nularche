@@ -1,13 +1,16 @@
 // Ayarlar → Nularche AI: Eidolon'un görünümü (ad, hitap, renk, boyut, hareket), sesi ve konuşma dili, Hypomnema
 // (hafıza: listele, ekle, düzenle, sil, konum, her şeyi unut) ve Prooimion (günlük özet).
 
-import { type ReactNode, useEffect, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api, errorMessage, type MemoryEntry } from "../api.ts";
-import { webSession } from "../desktop.ts";
+import { autoBridge, webSession } from "../desktop.ts";
 import { getLang, t } from "../i18n/index.ts";
+import { STRINGS } from "../i18n/strings.ts";
 import { usePref } from "../prefs.ts";
 import { Icon } from "../ui/Icon.tsx";
 import { Eidolon, EIDOLON_DEFAULT_COLOR, EIDOLON_SIZES, type EidolonSize } from "./Eidolon.tsx";
+import { useAutoStatus } from "./AutoModeSetup.tsx";
+import { VoiceController } from "./voice.ts";
 
 /** Gemini Live'ın hazır sesleri. */
 export const EIDOLON_VOICES = ["Puck", "Charon", "Kore", "Fenrir", "Aoede", "Leda", "Orus", "Zephyr"] as const;
@@ -88,20 +91,77 @@ function EidolonCard() {
   );
 }
 
-function VoiceCard() {
+function VoiceCard({ onToast }: { onToast?: (msg: string) => void }) {
   const [voice, setVoice] = usePref<string>("eidolonVoice", "Puck");
   const [lang, setLang] = usePref<"auto" | "tr" | "en">("eidolonLang", "auto");
+  const [name] = usePref<string>("eidolonName", "");
+  const [auto] = useAutoStatus();
+  const canPreview = !!(autoBridge && auto?.enabled && auto.hasKey);
+  /** Çalan örneğin sesi (yoksa null). */
+  const [playing, setPlaying] = useState<string | null>(null);
+  const ctl = useRef<VoiceController | null>(null);
+  useEffect(() => () => ctl.current?.stop(), []);
+
+  async function preview(v: string) {
+    ctl.current?.stop();
+    if (!autoBridge || !canPreview) return;
+    window.dispatchEvent(new Event("nularche:voice-stop"));
+    const ui = getLang() === "en" ? "en" : "tr";
+    const sampleLang = lang === "auto" ? ui : lang;
+    const c = new VoiceController(autoBridge, {
+      lang: sampleLang,
+      voice: v,
+      thread: "voice-preview",
+      uiLang: ui,
+      onTurn: () => undefined,
+      onTranscript: () => undefined,
+      onNotice: () => undefined,
+      ask: async () => null,
+    });
+    ctl.current = c;
+    setPlaying(v);
+    // Örnek, seçili konuşma dilinde okunur (arayüz dili farklı olabilir).
+    const sample = STRINGS["voice.sample"][sampleLang].replace("{name}", name.trim() || "Eidolon");
+    const ok = await c.speak(sample, { sample: true });
+    if (ctl.current !== c) return;
+    ctl.current = null;
+    setPlaying(null);
+    if (!ok) onToast?.(t("voice.previewFailed"));
+  }
+
+  function stopPreview() {
+    ctl.current?.stop();
+    ctl.current = null;
+    setPlaying(null);
+  }
+
   return (
     <Card title={t("voice.title")} hint={t("voice.hint")}>
       <div className="field">
         <span>{t("voice.voice")}</span>
-        <div className="segmented wrap" data-testid="voice-picker">
-          {EIDOLON_VOICES.map((v) => (
-            <button key={v} type="button" className={voice === v ? "on" : ""} onClick={() => setVoice(v)}>
-              {v}
+        <div className="voice-row">
+          <div className="segmented wrap" data-testid="voice-picker">
+            {EIDOLON_VOICES.map((v) => (
+              <button
+                key={v}
+                type="button"
+                className={`${voice === v ? "on" : ""} ${playing === v ? "playing" : ""}`}
+                onClick={() => {
+                  setVoice(v);
+                  void preview(v);
+                }}
+              >
+                {playing === v && <Icon name="volume" size={12} />} {v}
+              </button>
+            ))}
+          </div>
+          {canPreview && (
+            <button type="button" className="ghost" data-testid="voice-listen" onClick={() => (playing ? stopPreview() : void preview(voice))}>
+              <Icon name={playing ? "x" : "volume"} size={14} /> {playing ? t("voice.listenStop") : t("voice.listen")}
             </button>
-          ))}
+          )}
         </div>
+        {canPreview && <p className="muted small">{t("voice.previewHint")}</p>}
       </div>
       <div className="field">
         <span>{t("voice.lang")}</span>
@@ -261,7 +321,7 @@ export function CompanionSettings({ onToast }: { onToast: (msg: string) => void 
   return (
     <>
       <EidolonCard />
-      <VoiceCard />
+      <VoiceCard onToast={onToast} />
       <MemoryCard onToast={onToast} />
       <ProoimionCard />
     </>

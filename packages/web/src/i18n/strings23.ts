@@ -50,6 +50,24 @@ export const STRINGS_23 = {
     tr: "Mikrofon yalnızca düğmeye bastığınızda açılır. Ses yalnızca kendi Gemini anahtarınızla Google'a gider.",
     en: "The microphone opens only when you press the button. Audio goes only to Google, with your own Gemini key.",
   },
+  "voice.listen": { tr: "Dinle", en: "Listen" },
+  "voice.listenStop": { tr: "Durdur", en: "Stop" },
+  "voice.previewHint": {
+    tr: "Bir sese tıklayınca kısa bir örnek çalar. Örnek Gemini Live ile çalınır (kotanızdan çok az kullanır).",
+    en: "Click a voice to hear a short sample. The sample plays through Gemini Live (uses a tiny bit of your quota).",
+  },
+  "voice.sample": {
+    tr: "Merhaba, ben {name}. Notlarında sana yardım etmeye hazırım.",
+    en: "Hello, I'm {name}. I'm ready to help you with your notes.",
+  },
+  "voice.previewFailed": {
+    tr: "Ses örneği çalınamadı. Gemini anahtarınızı ve kotanızı kontrol edin.",
+    en: "The voice sample couldn't play. Check your Gemini key and quota.",
+  },
+  "voice.changed": {
+    tr: "Ses değişti. Yeni sesle konuşmak için mikrofona yeniden basın.",
+    en: "The voice changed. Press the microphone again to talk with the new voice.",
+  },
   "mem.title": { tr: "Hypomnema — Nularche AI hafızası", en: "Hypomnema — Nularche AI memory" },
   "mem.hint": {
     tr: "Nularche AI'nın sonraki konuşmalarda hatırladığı kısa bilgiler. Nularche AI bir şeyi yalnızca siz \"Hatırla\" derseniz kaydeder; buradan ekleyebilir, düzenleyebilir ve silebilirsiniz. Kilitli notlardan hiçbir şey hafızaya girmez. Hafıza, konuşmalarda bağlam olarak yalnızca kendi Gemini anahtarınızla Google'a gönderilir.",

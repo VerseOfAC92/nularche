@@ -235,6 +235,24 @@ export function NularcheAI({
 
   // Ses kapanınca ya da bileşen kalkınca mikrofon kapanır.
   useEffect(() => () => voiceRef.current?.stop(), []);
+  // Ses ya da dil değişince açık oturum kapanır: Live oturumunun sesi kurulumda seçilir, sonradan değişmez. Mikrofona
+  // yeniden basınca yeni sesle başlar. Ayarlar'daki ses önizlemesi de açık oturumu kapatır (tek Live oturumu olur).
+  const voiceKey = `${voiceName}|${voiceLang}`;
+  const lastVoiceKey = useRef(voiceKey);
+  useEffect(() => {
+    if (lastVoiceKey.current === voiceKey) return;
+    lastVoiceKey.current = voiceKey;
+    if (voiceRef.current && voiceRef.current.mode !== "off") {
+      voiceRef.current.stop();
+      onToast(t("voice.changed"));
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [voiceKey]);
+  useEffect(() => {
+    const stop = () => voiceRef.current?.stop();
+    window.addEventListener("nularche:voice-stop", stop);
+    return () => window.removeEventListener("nularche:voice-stop", stop);
+  }, []);
 
   async function toggleVoice() {
     if (voiceRef.current && voiceRef.current.mode !== "off") {
