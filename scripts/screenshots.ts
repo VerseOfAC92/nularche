@@ -76,6 +76,25 @@ await writeFile(
 );
 await writeFile(path.join(userData, "config", "calendar-apple.bin"), JSON.stringify({ account: "alex@icloud.com", apple: { username: "alex@icloud.com", password: "x" } }));
 
+// 3.5: Eidolon görseli için sahte Gemini. İlk çağrıda açık nota bir yapılacaklar listesi eklemeyi önerir (önizleme),
+// araç cevabından sonra kısa bir metinle biter.
+const geminiServer = createServer(async (req, res) => {
+  let body = "";
+  for await (const c of req) body += c;
+  res.setHeader("content-type", "application/json");
+  if (req.url?.startsWith("/models?") || req.url === "/models")
+    return res.end(JSON.stringify({ models: [{ name: "models/gemini-3.8-flash", supportedGenerationMethods: ["generateContent"] }] }));
+  const sent = JSON.parse(body || "{}") as { contents?: { parts?: { functionResponse?: unknown; text?: string }[] }[] };
+  const last = sent.contents?.at(-1)?.parts ?? [];
+  if (last.some((p) => p.functionResponse))
+    return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "I drafted a launch-day checklist at the end of this note. Review the change and press Apply to keep it." }] }, finishReason: "STOP" }] }));
+  const node = /id: ([\w-]+)/.exec(JSON.stringify(sent))?.[1] ?? "";
+  const text = "## Launch day\n\n- [ ] Final read-through of the release notes\n- [ ] Publish the installers for every OS\n- [ ] Announce on the site and in the newsletter";
+  res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ functionCall: { name: "append_to_node", args: { node, text } } }] }, finishReason: "STOP" }] }));
+});
+await new Promise<void>((r) => geminiServer.listen(0, "127.0.0.1", () => r()));
+const geminiBase = `http://127.0.0.1:${(geminiServer.address() as { port: number }).port}`;
+
 // Depolama görseli: Google Drive yerine sahte sunucu (tek tıkla bağlanma ve eşitleme).
 const fakeDrive = await startFakeDrive("alex@gmail.com");
 
@@ -91,6 +110,7 @@ const app = await electron.launch({
     NULARCHE_GOOGLE_AUTH: `${fakeDrive.url}/auth`,
     NULARCHE_DRIVE_API: `${fakeDrive.url}/drive/v3`,
     NULARCHE_DRIVE_UPLOAD: `${fakeDrive.url}/upload/drive/v3`,
+    NULARCHE_GEMINI_API: geminiBase,
   },
 });
 const page: Page = await app.firstWindow();
@@ -734,10 +754,54 @@ try {
   await page.waitForTimeout(1000);
   await shot("vigil-atrium-lavender");
   await putPrefs({ writingBg: { kind: "none" }, writingBgEverywhere: false });
+
+  // 3.5: Eidolon, önizlemeli düzenleme, Hypomnema ve Prooimion.
+  await page.evaluate(() => (window as unknown as { nularche: { autoSetKey(k: string): Promise<unknown> } }).nularche.autoSetKey("AIza-readme"));
+  await putPrefs({ eidolonName: "Eidolon", eidolonAddress: "Alex", prooimionOn: false });
+  await api("/api/ai/memory", { text: "Alex prefers answers as short bullet points.", category: "preferences" });
+  await api("/api/ai/memory", { text: "The novel's working title is \"The Lantern Archive\".", category: "projects" });
+  await api("/api/ai/memory", { text: "Weekly planning happens on Monday mornings.", category: "notes" });
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => location.reload());
+  await page.locator(".sidebar").waitFor();
+  await page.locator(".tree-row", { hasText: "Project" }).first().click();
+  await page.waitForTimeout(600);
+  await page.locator(".nai-eidolon").click();
+  await page.getByPlaceholder(/What should Gemini do\?/).fill("Add a short checklist for launch day to this note");
+  await page.keyboard.press("Enter");
+  await page.getByTestId("nai-apply").waitFor({ timeout: 20_000 });
+  await page.locator(".nai-body").last().evaluate((el) => (el.scrollTop = el.scrollHeight));
+  await page.mouse.move(700, 10);
+  await page.waitForTimeout(1200);
+  await shot("eidolon-dark");
+  await page.locator(".nai-panel .icon-btn").last().click();
+  // Ayarlar → Yapay zekâ: Eidolon, ses ve Hypomnema (açık)
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator(".sidebar-foot .side-btn").last().click();
+  await page.getByRole("tab", { name: "AI" }).click();
+  await page.getByText("Eidolon — the face of Nularche AI").waitFor();
+  await page.getByText("Eidolon — the face of Nularche AI").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(800);
+  await shot("companion-settings-light");
+  // Prooimion görsel için kapalıydı (açılışta sorulmasın); ayarda varsayılan hâli (açık) görünsün.
+  const prooOn = page.getByRole("checkbox", { name: "Ask on the first launch of the day" });
+  if (!(await prooOn.isChecked())) await prooOn.check();
+  await page.getByText("Hypomnema — Nularche AI memory").evaluate((el) => el.scrollIntoView({ block: "start" }));
+  await page.waitForTimeout(500);
+  await shot("hypomnema-light");
+  await page.keyboard.press("Escape");
+  // Prooimion: günün özeti (yazılı)
+  await page.evaluate(() => window.dispatchEvent(new Event("nularche:prooimion")));
+  await page.getByTestId("proo-show").click();
+  await page.locator(".proo-show").waitFor();
+  await page.mouse.move(700, 10);
+  await page.waitForTimeout(800);
+  await shot("prooimion-light");
   console.log(`Ekran görüntüleri: ${out}`);
 } finally {
   await app.close();
   calendarServer.close();
+  geminiServer.close();
   await fakeDrive.close();
 }
 

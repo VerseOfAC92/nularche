@@ -37,7 +37,7 @@
     "hero.t2": "Bilgisayarın.",
     "hero.t3": "Yapay zekân.",
     "hero.lede": "Nularche, bildiğiniz her şeyi kendi klasörünüzde düz Markdown dosyaları olarak tutan, ücretsiz ve açık kaynaklı bir not uygulamasıdır. Zaten kullandığınız yapay zekâ düşünmenize, yazmanıza ve hatırlamanıza yardım eder.",
-    "hero.download": "Nularche 3.0'ı indirin",
+    "hero.download": "Nularche 3.5'i indirin",
     "hero.try": "Burada deneyin",
     "hero.web": "Tarayıcıda aç",
     "fact.1": "Hesap yok",
@@ -72,6 +72,7 @@
     "feat.t.write": "Yaz",
     "feat.t.research": "Araştır",
     "feat.t.remember": "Hatırla",
+    "feat.t.ask": "Sor",
     "feat.t.protect": "Koru",
     "priv.kicker": "Verileriniz",
     "priv.title": "Notlarınızın tam olarak nereye gittiğini görün",
@@ -864,6 +865,16 @@ Lieu de mémoire ::: A place where memory crystallises
         ["Vigil: scheduled automations, such as a weekly digest written by Nularche AI.", "Vigil: Nularche AI'ın yazdığı haftalık özet gibi zamanlanmış otomasyonlar."],
       ],
     },
+    ask: {
+      img: "/assets/eidolon.png",
+      alt: ["Eidolon's chat bubble proposing a change to a note, shown as a preview with Apply and Discard", "Eidolon'un sohbet balonu bir nota değişiklik öneriyor; Uygula ve Vazgeç ile önizleme"],
+      title: ["Talk to your notes", "Notlarınızla konuşun"],
+      items: [
+        ["Eidolon, Nularche AI's hologram face: chat by text or voice in English or Turkish, about the open note or all of them.", "Eidolon, Nularche AI'nın hologram yüzü: açık not ya da bütün notlar hakkında yazarak ya da sesle, Türkçe veya İngilizce konuşun."],
+        ["Every change is a preview first: apply, discard or undo. Semantic search finds notes by meaning.", "Her değişiklik önce önizlemedir: uygulayın, vazgeçin ya da geri alın. Anlam bazlı arama notları anlamına göre bulur."],
+        ["Hypomnema remembers only what you approve; Prooimion offers a short summary of your day.", "Hypomnema yalnızca onayladığınızı hatırlar; Prooimion gününüzün kısa bir özetini sunar."],
+      ],
+    },
     protect: {
       img: "/assets/security.png",
       alt: ["Settings → Security: auto-lock, encrypted Arches and snapshots", "Ayarlar → Güvenlik: otomatik kilit, şifreli Arche'ler ve anlık görüntüler"],
@@ -968,6 +979,9 @@ Lieu de mémoire ::: A place where memory crystallises
     ["Vigil", "A scheduled automation.", "Zamanlanmış otomasyon."],
     ["Crypta", "An Arche encrypted with one password.", "Tek parolayla şifrelenmiş Arche."],
     ["Strata", "Encrypted snapshots of everything.", "Her şeyin şifreli anlık görüntüleri."],
+    ["Eidolon", "Nularche AI's hologram face; talk by text or voice.", "Nularche AI'nın hologram yüzü; yazarak ya da sesle konuşun."],
+    ["Hypomnema", "Nularche AI's memory, only what you approve.", "Nularche AI'nın hafızası; yalnızca onayladıklarınız."],
+    ["Prooimion", "Today's summary, once a day.", "Günün özeti, günde bir kez."],
   ];
   function renderGlossary() {
     const box = $("[data-glossary]");
