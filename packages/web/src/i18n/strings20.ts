@@ -46,8 +46,8 @@ export const STRINGS_20 = {
   "archeLock.enter": { tr: "\"{arche}\" Arche'si şifreli. Açmak için Arche'nin parolasını girin.", en: "The Arche \"{arche}\" is encrypted. Enter the Arche's password to open it." },
   "snap.title": { tr: "Strata — anlık görüntüler", en: "Strata — snapshots" },
   "snap.hint": {
-    tr: "Origin'in tamamının (notlar ve ekler) geçmişteki hâlleri. Her 15 dakikada bir, bir şey değiştiyse kendiliğinden alınır; yalnızca değişen dosyalar yeniden saklanır. Bir notu ya da bütün Origin'i o ana döndürebilirsiniz. Anlık görüntüler bu bilgisayarda kalır, Google Drive'a gitmez.",
-    en: "Past states of your whole Origin (notes and attachments). Taken automatically every 15 minutes when something changed; only changed files are stored again. You can bring back a single note or the whole Origin. Snapshots stay on this computer and never go to Google Drive.",
+    tr: "Origin'in tamamının (notlar ve ekler) geçmişteki hâlleri. Yalnızca siz “Şimdi al”a bastığınızda alınır (geri yüklemeden önce mevcut hâl de saklanır); yalnızca değişen dosyalar yeniden saklanır. Bir notu ya da bütün Origin'i o ana döndürebilirsiniz. Anlık görüntüler bu bilgisayarda kalır, Google Drive'a gitmez.",
+    en: "Past states of your whole Origin (notes and attachments). Taken only when you press “Take now” (the current state is also kept before a restore); only changed files are stored again. You can bring back a single note or the whole Origin. Snapshots stay on this computer and never go to Google Drive.",
   },
   "snap.encrypted": { tr: "Anlık görüntüler bu bilgisayarın anahtar zincirindeki bir anahtarla şifreli (AES-256).", en: "Snapshots are encrypted with a key kept in this computer's keychain (AES-256)." },
   "snap.notEncrypted": { tr: "Bu sistemde anahtar zinciri olmadığından anlık görüntüler şifresiz alınıyor.", en: "This system has no keychain, so snapshots are taken without encryption." },

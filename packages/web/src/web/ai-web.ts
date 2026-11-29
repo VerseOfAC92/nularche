@@ -42,6 +42,7 @@ export function createWebAi(options: { originRoot(): string | null; api?: string
       // Sesli konuşma sayfada çalışır (anahtar zaten bu sekmenin belleğinde).
       voiceStart: (input) => service.voiceStart(input, (ev) => voiceListeners.forEach((l) => l(ev as VoiceEvent))),
       voiceAudio: (chunk) => service.voiceAudio(chunk),
+      voiceContext: (nodeId) => service.voiceContext(nodeId),
       voiceEnd: () => service.voiceEnd(),
       voiceSay: (text) => service.voiceSay(text),
       voiceStop: () => service.voiceStop(),

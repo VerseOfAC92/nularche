@@ -308,7 +308,6 @@ async function openOrigin(originDir: string): Promise<void> {
     token: SESSION_TOKEN,
     // Anahtar açılışta beklenmez: anahtar zinciri izin isterse açılış takılmasın; ilk anlık görüntüde istenir.
     snapshotKey: () => snapshotKey().catch(() => null),
-    autoSnapshotMinutes: 15,
     onAiActivity: () => aiHooks?.onActivity(),
   });
   // Oturum anahtarı bu uygulamanın pencerelerinden yerel sunucuya giden her isteğe başlık olarak eklenir; sayfa

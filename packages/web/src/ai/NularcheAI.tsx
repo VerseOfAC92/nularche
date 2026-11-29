@@ -187,7 +187,8 @@ export function NularcheAI({
   useEffect(() => {
     let timer = 0;
     const auto = () => {
-      if (autoAsk.current && !openRef.current) setProo({ phase: "ask" });
+      // Sorulacağı an yeniden bakılır: bu arada kapatılmış ya da (başka pencerede) cevaplanmış olabilir.
+      if (autoAsk.current && !openRef.current && getPref<boolean>("prooimionOn", true) && !prooimionAskedToday()) setProo({ phase: "ask" });
     };
     const explicit = () => {
       onOpenChange(false);
@@ -235,6 +236,12 @@ export function NularcheAI({
 
   // Ses kapanınca ya da bileşen kalkınca mikrofon kapanır.
   useEffect(() => () => voiceRef.current?.stop(), []);
+  // Sesli konuşma açık notu bilir; konuşma sırasında başka nota geçilirse oturuma bildirilir.
+  const contextRef = useRef(context);
+  contextRef.current = context;
+  useEffect(() => {
+    voiceRef.current?.setNote(context.nodeId);
+  }, [context.nodeId]);
   // Ses ya da dil değişince açık oturum kapanır: Live oturumunun sesi kurulumda seçilir, sonradan değişmez. Mikrofona
   // yeniden basınca yeni sesle başlar. Ayarlar'daki ses önizlemesi de açık oturumu kapatır (tek Live oturumu olur).
   const voiceKey = `${voiceName}|${voiceLang}`;
@@ -265,6 +272,7 @@ export function NularcheAI({
       voice: voiceName,
       thread,
       uiLang: getLang() === "en" ? "en" : "tr",
+      nodeId: contextRef.current.nodeId,
       onTurn: () => {
         setLive({ user: "", model: "" });
         api.aiState().then((st) => setRequests(st.requests), () => undefined);
@@ -276,7 +284,8 @@ export function NularcheAI({
       },
       ask: async (text) => {
         setLive({ user: text, model: "" });
-        const req = await api.aiRequest({ provider: "gemini", label: text.slice(0, 60), instruction: text, nodeId: context.nodeId, nodeTitle: context.sealed ? undefined : context.nodeTitle, language: getLang(), thread, preview: true, voice: true });
+        const ctx = contextRef.current;
+        const req = await api.aiRequest({ provider: "gemini", label: text.slice(0, 60), instruction: text, nodeId: ctx.nodeId, nodeTitle: ctx.sealed ? undefined : ctx.nodeTitle, language: getLang(), thread, preview: true, voice: true });
         setRequests((r) => [req, ...r]);
         const res = await autoBridge!.autoRun(req.id);
         const st = await api.aiState();

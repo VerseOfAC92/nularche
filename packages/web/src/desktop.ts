@@ -172,8 +172,10 @@ export interface DesktopBridge {
   autoRetry(requestId: string): Promise<{ ok: boolean; status?: string; error?: string }>;
   autoCancel?(requestId: string, reply: string): Promise<{ ok: boolean; error?: string }>;
   /** Sesli konuşma (Gemini Live); başarısızsa neden (quota → ikinci yol). */
-  voiceStart?(input: { lang?: string; voice?: string; thread?: string; record?: boolean }): Promise<{ ok: boolean; reason?: "quota" | "auth" | "model" | "network" | "closed" | "nokey"; error?: string }>;
+  voiceStart?(input: { lang?: string; voice?: string; thread?: string; record?: boolean; nodeId?: string }): Promise<{ ok: boolean; reason?: "quota" | "auth" | "model" | "network" | "closed" | "nokey"; error?: string }>;
   voiceAudio?(chunk: string): void;
+  /** Sesli konuşma açıkken açık not değişti. */
+  voiceContext?(nodeId: string): Promise<void> | void;
   voiceEnd?(): Promise<void> | void;
   voiceSay?(text: string): Promise<void> | void;
   voiceStop?(): Promise<void> | void;
@@ -310,6 +312,7 @@ export type AutoBridge = Required<
     | "transcribe"
     | "voiceStart"
     | "voiceAudio"
+    | "voiceContext"
     | "voiceEnd"
     | "voiceSay"
     | "voiceStop"

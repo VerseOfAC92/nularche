@@ -40,8 +40,6 @@ export interface ServerOptions {
    * anahtar zincirinde korur; Origin'e ya da Drive'a yazılmaz.
    */
   snapshotKey?: Uint8Array | null | (() => Promise<Uint8Array | null>);
-  /** Otomatik anlık görüntü aralığı (dakika). Verilmezse otomatik anlık görüntü alınmaz (testler, tarayıcı). */
-  autoSnapshotMinutes?: number;
 }
 
 /**
@@ -145,17 +143,8 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     .list()
     .then((all) => snapshots.purgeNotes(all.filter((n) => n.locked).map((n) => n.id)))
     .catch(() => 0);
-  let snapshotTimer: NodeJS.Timeout | undefined;
-  if (options.autoSnapshotMinutes && options.autoSnapshotMinutes > 0) {
-    const every = options.autoSnapshotMinutes * 60_000;
-    const tick = () => void snapshots.create({ auto: true }).catch((e) => console.error("snapshot", e));
-    // Açılıştan kısa süre sonra bir kez (açılıştaki hâl), sonra düzenli aralıklarla; değişiklik yoksa alınmaz.
-    snapshotTimer = setTimeout(function loop() {
-      tick();
-      snapshotTimer = setTimeout(loop, every);
-    }, 30_000);
-    snapshotTimer.unref();
-  }
+  // Strata anlık görüntüleri yalnızca kullanıcı isteyince alınır ("Şimdi al"; geri yüklemeden önce de mevcut hâl
+  // saklanır). Zamanlanmış otomatik anlık görüntü yoktur.
 
   // --- Canlı bildirim: Origin'de (AI araçları dahil) bir dosya değişince istemcilere haber ver.
   const events = new EventHub();
@@ -230,7 +219,6 @@ export async function startServer(options: ServerOptions): Promise<RunningServer
     store,
     snapshots,
     close: async () => {
-      clearTimeout(snapshotTimer);
       watcher.close();
       notifier.close();
       events.close();

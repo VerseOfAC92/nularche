@@ -178,6 +178,11 @@ export class LiveSession {
     this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: true } });
   }
 
+  /** Bağlam ekler (ör. kullanıcı başka bir nota geçti); model buna cevap vermez. */
+  sendContext(text: string): void {
+    this.send({ clientContent: { turns: [{ role: "user", parts: [{ text }] }], turnComplete: false } });
+  }
+
   close(): void {
     this.ended = true;
     try {

@@ -251,6 +251,7 @@ export function registerAiIpc(ctx: AiContext): { onActivity: () => void; resetBa
   });
   ipcMain.on("nularche:voice-audio", (_e, chunk: unknown) => auto.voiceAudio(chunk));
   ipcMain.handle("nularche:voice-end", () => auto.voiceEnd());
+  ipcMain.handle("nularche:voice-context", (_e, nodeId: unknown) => auto.voiceContext(nodeId));
   ipcMain.handle("nularche:voice-say", (_e, text: unknown) => auto.voiceSay(text));
   ipcMain.handle("nularche:voice-stop", () => auto.voiceStop());
   ipcMain.handle("nularche:voice-transcribe", (_e, data: unknown, mime: unknown, language: unknown) => auto.transcribeVoice(data, mime, language));

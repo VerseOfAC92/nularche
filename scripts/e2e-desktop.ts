@@ -354,6 +354,23 @@ try {
   await page.evaluate((id) => (location.hash = id), note);
   await page.reload();
   await page.locator(".main.has-bg .editor .ProseMirror").waitFor({ timeout: 10_000 });
+  // Prooimion: günün ilk açılışında sorulur (önceki oturumda sohbet açılınca ertelenmişti). Kart içeriği kadar yer
+  // kaplar ve sorusu okunur; "Bugün değil" denince yeniden yüklemede bir daha sorulmaz.
+  const proo = page.getByTestId("prooimion");
+  await proo.waitFor({ timeout: 10_000 });
+  const pbox = (await proo.boundingBox())!;
+  assert.ok(pbox.height < 220, `Prooimion kartı çok uzun: ${pbox.height}`);
+  const askColor = await proo.locator(".proo-ask p").evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).opacity]);
+  assert.equal(askColor[1], "1", `soru soluk: ${askColor}`);
+  // Lavanta arka planda kenar açıktır: kart zemini açık, soru koyu renkte olmalı (koyu temada da).
+  assert.equal(askColor[0], "rgb(31, 35, 40)", `soru rengi zeminle uyumsuz: ${askColor}`);
+  await shot("14b-prooimion");
+  await proo.getByRole("button", { name: "Bugün değil" }).click();
+  await proo.waitFor({ state: "detached" });
+  await page.reload();
+  await page.locator(".main.has-bg .editor .ProseMirror").waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(2500);
+  assert.equal(await page.getByTestId("prooimion").count(), 0, "Prooimion aynı gün yeniden soruldu");
   const pageWidth = async (w: number) => {
     await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setSize(w, 860), w);
     await page.waitForTimeout(400);

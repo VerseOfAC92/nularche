@@ -11,6 +11,7 @@ import { LiveSession, type LiveEndReason } from "../../core/src/live-session.ts"
 import { GEMINI_API } from "../../core/src/ai-agent.ts";
 import { pickEmbeddingModel, SemanticIndex } from "../../core/src/semantic-index.ts";
 import { NodeStore } from "../../core/src/node-store.ts";
+import { isLockedBody } from "../../core/src/note-text.ts";
 import { AiMemory } from "../../core/src/ai-memory.ts";
 import { readPrefs } from "../../core/src/prefs.ts";
 
@@ -46,6 +47,32 @@ export interface VoiceStartInput {
   thread?: unknown;
   /** false: yalnızca okuma (ör. Prooimion); turlar kaydedilmez, araç verilmez. */
   record?: unknown;
+  /** Kullanıcının o an açık tuttuğu not (varsa): sesli konuşma bu notu bilir. */
+  nodeId?: unknown;
+}
+
+/** Sesli oturuma verilecek en fazla not içeriği; daha uzunsa model read_node ile okur. */
+const VOICE_NOTE_CHARS = 6000;
+const NODE_ID = /^[\w-]{1,128}$/;
+
+/**
+ * Açık notun sesli oturum için bağlamı. Kilitli ve Crypta (mühürlü) notların başlığı ve içeriği verilmez; okunamayan
+ * not yok sayılır.
+ */
+async function openNoteContext(store: NodeStore, nodeId: unknown): Promise<{ id: string; text: string } | null> {
+  if (typeof nodeId !== "string" || !NODE_ID.test(nodeId)) return null;
+  try {
+    const n = await store.read(nodeId);
+    if (n.locked || n.sealed || isLockedBody(n.body))
+      return { id: n.id, text: `Kullanıcının şu an açık tuttuğu not kilitli ya da şifreli (id: ${n.id}); içeriğini okuyamazsın ve değiştiremezsin.` };
+    const body = n.body.length > VOICE_NOTE_CHARS ? `${n.body.slice(0, VOICE_NOTE_CHARS)}\n…(devamı için read_node kullan)` : n.body;
+    return {
+      id: n.id,
+      text: `Kullanıcının şu an açık tuttuğu not: “${n.title}” (id: ${n.id}). "Bu not", "bu sayfa" ya da "üzerinde çalıştığımız not" denince bu nottur; düzenlerken önce read_node ile güncel revision değerini al.\nİçerik:\n${body}`,
+    };
+  } catch {
+    return null;
+  }
 }
 
 export type AutoText = "ai.emptyKey" | "ai.noEncryption" | "ai.noOrigin" | "ai.keyMissingReply" | "ai.noKey" | "ai.badRequest" | "ai.audioTooLarge";
@@ -168,7 +195,7 @@ export function createAutoService(ctx: AutoServiceContext) {
   };
 
   // --- Sesli konuşma (Gemini Live): bir oturum; her tur Nularche AI kaydına sesli istek olarak yazılır ---------------
-  let voice: { session: LiveSession; emit: (e: VoiceEvent) => void } | null = null;
+  let voice: { session: LiveSession; emit: (e: VoiceEvent) => void; setNote(id: unknown): Promise<void> } | null = null;
 
   async function liveModelOrder(key: string): Promise<string[]> {
     const st = ctx.settings();
@@ -199,6 +226,8 @@ export function createAutoService(ctx: AutoServiceContext) {
     const thread = typeof input.thread === "string" && /^[\w-]{1,64}$/.test(input.thread) ? input.thread : undefined;
     const voiceName = typeof input.voice === "string" && VOICES.has(input.voice) ? input.voice : "Puck";
     const base = { language: uiLang, preview: true, voice: true } as const;
+    const note = await openNoteContext(store, input.nodeId);
+    let nodeId = note?.id;
     let system = await systemPrompt({ memory, persona: { assistantName: pstr("eidolonName"), userName: pstr("eidolonAddress") } }, base, langMode);
     // Konuşmanın önceki turları (yazılı ya da sesli) bağlam olarak.
     if (thread) {
@@ -206,6 +235,7 @@ export function createAutoService(ctx: AutoServiceContext) {
       if (history.length)
         system += `\nBu konuşmanın önceki turları:\n${history.map((h) => `Kullanıcı: ${h.instruction}\nSen: ${h.reply}`).join("\n").slice(-4000)}`;
     }
+    if (note) system += `\n${note.text}`;
     const semantic = await semanticFor(root, key);
     const record = input.record !== false;
     const tools = record ? agentTools({ memory, semantic }, { readOnly: false }) : [];
@@ -215,7 +245,7 @@ export function createAutoService(ctx: AutoServiceContext) {
     let requestId: string | null = null;
     const ensureRequest = async () => {
       if (requestId) return requestId;
-      const req = await activity.createRequest({ provider: "gemini", label: userText.trim().slice(0, 60) || "🎙", instruction: userText.trim() || "🎙", language: uiLang, thread, preview: true, voice: true });
+      const req = await activity.createRequest({ provider: "gemini", label: userText.trim().slice(0, 60) || "🎙", instruction: userText.trim() || "🎙", nodeId, language: uiLang, thread, preview: true, voice: true });
       await activity.takeRequest(req.id, "Gemini Live");
       requestId = req.id;
       return req.id;
@@ -247,7 +277,7 @@ export function createAutoService(ctx: AutoServiceContext) {
           requestId = null;
           void (async () => {
             if (!record || (!u && !m)) return emit({ type: "turn", requestId: null });
-            const id = had ?? (await activity.createRequest({ provider: "gemini", label: u.slice(0, 60) || "🎙", instruction: u || "🎙", language: uiLang, thread, preview: true, voice: true })).id;
+            const id = had ?? (await activity.createRequest({ provider: "gemini", label: u.slice(0, 60) || "🎙", instruction: u || "🎙", nodeId, language: uiLang, thread, preview: true, voice: true })).id;
             await activity.completeRequest(id, m || "—", false, `Gemini Live · ${model}`);
             emit({ type: "turn", requestId: id });
           })().catch(() => emit({ type: "turn", requestId: null }));
@@ -275,7 +305,17 @@ export function createAutoService(ctx: AutoServiceContext) {
       });
       try {
         await session.connect();
-        voice = { session, emit };
+        voice = {
+          session,
+          emit,
+          // Kullanıcı başka bir nota geçti: oturuma bildirilir (cevap beklenmez), sonraki turlar o nota bağlanır.
+          setNote: async (id: unknown) => {
+            const next = await openNoteContext(store, id);
+            if (!next || next.id === nodeId) return;
+            nodeId = next.id;
+            session.sendContext(`[Bağlam güncellemesi — cevap verme] ${next.text}`);
+          },
+        };
         return { ok: true };
       } catch (err) {
         last = { reason: (err as { liveReason?: LiveEndReason }).liveReason ?? "network", detail: (err as Error).message };
@@ -290,6 +330,10 @@ export function createAutoService(ctx: AutoServiceContext) {
     voiceStart,
     voiceAudio(chunk: unknown) {
       if (typeof chunk === "string" && chunk.length <= 64_000) voice?.session.sendAudio(chunk);
+    },
+    /** Sesli konuşma açıkken kullanıcı başka bir nota geçti. */
+    async voiceContext(nodeId: unknown) {
+      await voice?.setNote(nodeId);
     },
     voiceEnd() {
       voice?.session.endAudio();

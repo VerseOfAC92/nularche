@@ -158,6 +158,48 @@ test("sesli düzenleme önizleme önerisi olur, tur Nularche AI kaydına yazıl�
   await close();
 });
 
+test("açık not: sesli oturum notu bilir, not değişince bildirilir; kilitli notun içeriği verilmez", async () => {
+  const store = new NodeStore(dir);
+  await store.ensureRoot();
+  const a = await store.create({ title: "Claude Agent Flow", body: "Ajan akışı: planla, uygula, doğrula." });
+  const b = await store.create({ title: "Alışveriş", body: "- süt" });
+  const secret = await store.create({ title: "Gizli plan", body: "<!-- nularche-lock\n{}\n-->\n🔒" });
+  await store.update(secret.id, { fields: { locked: true } });
+  const live = await startFakeLive((sock, msg) => {
+    if (msg.setup) return sock.send({ setupComplete: {} });
+    if (msg.realtimeInput?.audio) {
+      sock.send({ serverContent: { inputTranscription: { text: "Bu notu özetle" } } });
+      sock.send({ serverContent: { outputTranscription: { text: "Özet." } } });
+      sock.send({ serverContent: { turnComplete: true } });
+    }
+  });
+  const { svc, close } = await service(live.url, ["gemini-test-live"]);
+  const events: VoiceEvent[] = [];
+  assert.deepEqual(await svc.voiceStart({ thread: "n1", nodeId: a.id }, (e) => events.push(e)), { ok: true });
+  const sys = live.connections[0].received[0].setup.systemInstruction.parts[0].text as string;
+  assert.match(sys, /Claude Agent Flow/);
+  assert.match(sys, /planla, uygula, doğrula/);
+  svc.voiceAudio(Buffer.from([0, 0]).toString("base64"));
+  await until(() => events.some((e) => e.type === "turn" && e.requestId));
+  const turn = events.find((e) => e.type === "turn" && e.requestId) as { requestId: string };
+  assert.equal((await new AiActivity(dir).getRequest(turn.requestId)).nodeId, a.id);
+  // Başka nota geçildi: cevap beklenmeyen bağlam mesajı gider.
+  await svc.voiceContext(b.id);
+  await until(() => live.connections[0].received.some((m) => m.clientContent));
+  const ctx = live.connections[0].received.find((m) => m.clientContent).clientContent;
+  assert.equal(ctx.turnComplete, false);
+  assert.match(ctx.turns[0].parts[0].text, /Alışveriş/);
+  // Kilitli not: içerik ve başlık verilmez.
+  await svc.voiceContext(secret.id);
+  await until(() => live.connections[0].received.filter((m) => m.clientContent).length >= 2);
+  const locked = live.connections[0].received.filter((m) => m.clientContent)[1].clientContent.turns[0].parts[0].text as string;
+  assert.doesNotMatch(locked, /Gizli plan|🔒/);
+  assert.match(locked, /kilitli/);
+  svc.voiceStop();
+  await live.close();
+  await close();
+});
+
 test("kota: sıradaki Live modeli denenir; hepsi doluysa neden quota (arayüz ikinci yola geçer)", async () => {
   const tried: string[] = [];
   const live = await startFakeLive((sock, msg) => {

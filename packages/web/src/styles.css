@@ -389,9 +389,10 @@ kbd { font: 11px var(--nlc-mono); color: var(--nlc-text-secondary); border: 1px 
 .nai-mic:hover { color: var(--nlc-accent-primary); border-color: var(--nlc-accent-primary); }
 .nai-mic.on { color: #fff; background: var(--nlc-accent-primary); border-color: var(--nlc-accent-primary); }
 @media (prefers-reduced-motion: reduce) { .nai-live-dot { animation: none !important; } }
-.proo-card { height: auto; max-height: min(520px, calc(100vh - 40px)); width: min(360px, calc(100vw - 32px)); padding: 14px 16px; overflow: auto; }
-.proo-ask p { margin: 0 0 10px; font-size: 15px; color: var(--nlc-text-primary); }
-.proo-ask .row, .proo-show .row { gap: 6px; flex-wrap: wrap; }
+/* .nai-panel'in sabit yüksekliğini ezer: kart içeriği kadar yer kaplar. */
+.nai-panel.proo-card { height: auto; max-height: min(520px, calc(100vh - 40px)); width: min(380px, calc(100vw - 32px)); padding: 14px 16px; overflow: auto; }
+.nai-panel.proo-card .proo-ask p { margin: 0 0 12px; font-size: 15px; line-height: 1.45; color: var(--nlc-text-primary); opacity: 1; }
+.proo-ask .row, .proo-show .row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
 .proo-show h4 { margin: 0 0 8px; }
 .proo-show h5 { margin: 10px 0 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em; color: var(--nlc-text-secondary); }
 .proo-show ul { margin: 0; padding-left: 18px; font-size: 13px; }
@@ -1732,6 +1733,18 @@ button.status-pill:hover { color: var(--nlc-text-primary); border-color: var(--n
   background: var(--pop-solid); -webkit-backdrop-filter: blur(28px) saturate(1.5); backdrop-filter: blur(28px) saturate(1.5);
 }
 .app.wrap-bg .dialog { --nlc-bg-surface: color-mix(in srgb, var(--pop-solid) 70%, #888 6%); }
+/* Nularche AI balonu ve Prooimion kartı .main'in dışında açılır: zemini (--pop-solid) kenar rengine göre açık ya da
+   koyu olduğundan yazı renkleri de ona uyar (koyu temada açık arka planda açık yazı kalmasın). */
+.app.wrap-bg.chrome-light .nai-panel {
+  --nlc-bg-surface: rgba(255, 255, 255, 0.6); --nlc-bg-elevated: rgba(255, 255, 255, 0.7); --nlc-border-subtle: rgba(0, 0, 0, 0.1); --nlc-border-focus: rgba(0, 0, 0, 0.22);
+  --nlc-text-primary: #1f2328; --nlc-text-secondary: #424a53; --nlc-text-shadow: #656d76; --nlc-hover: rgba(0, 0, 0, 0.06);
+  --nlc-accent-primary: #007f89; --nlc-accent-glow: rgba(0, 127, 137, 0.14); color: var(--nlc-text-primary); color-scheme: light;
+}
+.app.wrap-bg.chrome-dark .nai-panel {
+  --nlc-bg-surface: rgba(255, 255, 255, 0.06); --nlc-bg-elevated: rgba(255, 255, 255, 0.08); --nlc-border-subtle: rgba(255, 255, 255, 0.12); --nlc-border-focus: rgba(255, 255, 255, 0.26);
+  --nlc-text-primary: #eef2f6; --nlc-text-secondary: #c3ccd5; --nlc-text-shadow: #98a3ae; --nlc-hover: rgba(255, 255, 255, 0.08);
+  --nlc-accent-primary: #3cc6d0; --nlc-accent-glow: rgba(60, 198, 208, 0.2); color: var(--nlc-text-primary); color-scheme: dark;
+}
 .app.wrap-bg.chrome-light .dialog :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea) { background-color: rgba(255, 255, 255, 0.85); }
 .app.wrap-bg.chrome-dark .dialog :where(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), select, textarea) { background-color: rgba(255, 255, 255, 0.06); }
 

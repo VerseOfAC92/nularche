@@ -119,8 +119,8 @@ Every new part has its own Nularche name, explained in the Nularche language win
   The password is never stored, so it can't be recovered.
 - **Custos (auto-lock):** open locked notes and Crypta Arches close by themselves after a period without activity
   (1 to 60 minutes, 5 by default), and always at once when the computer sleeps or the screen locks.
-- **Strata (snapshots):** your whole Origin, notes and attachments, is saved as a snapshot every 15 minutes when
-  something changed, and any time you press **Take now**. Snapshots are content-addressed and incremental (an unchanged
+- **Strata (snapshots):** your whole Origin, notes and attachments, is saved as a snapshot whenever you press
+  **Take now** (nothing is taken automatically on a schedule). Snapshots are content-addressed and incremental (an unchanged
   file is never stored twice) and encrypted with a key kept in your system keychain. See what changed, preview a note,
   bring back one file or restore the whole Origin; a snapshot of the current state is taken first, so a restore can be
   undone. Snapshots stay on this computer and never go to Google Drive. Locking a note removes its unencrypted versions

@@ -15,6 +15,8 @@ export interface VoiceOptions {
   voice: string;
   thread: string;
   uiLang: "tr" | "en";
+  /** Açık not (varsa): sesli konuşma bu notu bilir. */
+  nodeId?: string;
   /** Bir tur bitti (istek listesi yenilensin). */
   onTurn(requestId: string | null): void;
   /** Canlı döküm (baloncukta gösterilir). */
@@ -114,7 +116,7 @@ export class VoiceController {
       this.o.onNotice("voice.noMic");
       return this.stop();
     }
-    const res = await this.bridge.voiceStart({ lang: this.o.lang, voice: this.o.voice, thread: this.o.thread }).catch((e: Error) => ({ ok: false, reason: "network" as const, error: e.message }));
+    const res = await this.bridge.voiceStart({ lang: this.o.lang, voice: this.o.voice, thread: this.o.thread, nodeId: this.o.nodeId }).catch((e: Error) => ({ ok: false, reason: "network" as const, error: e.message }));
     if (this.stopped) return;
     if (res.ok) {
       this.path = "live";
@@ -182,6 +184,13 @@ export class VoiceController {
     if (!ok) this.o.onNotice("voice.noSystemVoice");
     this.stop();
     return ok;
+  }
+
+  /** Kullanıcı başka bir nota geçti: açık Live oturumuna bildirilir; ikinci yolda sonraki soru bu notla gider. */
+  setNote(nodeId: string | undefined): void {
+    if (nodeId === this.o.nodeId) return;
+    this.o.nodeId = nodeId;
+    if (nodeId && this.path === "live" && !this.stopped) void Promise.resolve(this.bridge.voiceContext(nodeId)).catch(() => undefined);
   }
 
   stop(): void {
