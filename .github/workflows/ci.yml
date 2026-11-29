@@ -34,6 +34,8 @@ jobs:
         run: npm run check:web-app
       - name: Google sign-in in the production web entry (stubbed Google, headless Chrome)
         run: npm run check:web-google
+      - name: Website Eidolon in both languages under the site CSP (headless Chrome)
+        run: npm run check:site
       - run: npm run mcp:smoke
       - run: npm run build
       - run: node scripts/build-desktop.ts

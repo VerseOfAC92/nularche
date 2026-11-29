@@ -82,6 +82,14 @@ function mount(): void {
   panel.append(head, log, chips, form, note);
   document.body.append(panel, fab);
 
+  // Sohbet veri olarak tutulur: Eidolon'un mesajları metin değil, hangi yanıt oldukları (karşılama ya da bilgi
+  // tabanı girdisi) olarak saklanır. Site dili değişince bütün sohbet ve öneriler o dilde yeniden çizilir; kullanıcının
+  // yazdıkları olduğu gibi kalır.
+  type Msg = { who: "user"; text: string } | { who: "eid"; kind: "greeting" } | { who: "eid"; kind: "answer"; entry?: Entry };
+  const messages: Msg[] = [];
+  /** Öneri çipleri: son yanıtın ilgili soruları ya da (yoksa) başlangıç önerileri, son yanıt dışında. */
+  let chipState: { related: Entry[]; exclude?: Entry } = { related: [] };
+
   function labels() {
     const u = ui();
     fab.setAttribute("aria-label", u.open);
@@ -93,26 +101,54 @@ function mount(): void {
     input.placeholder = u.placeholder;
     send.setAttribute("aria-label", u.send);
     note.textContent = u.note;
-    renderChips(SUGGESTED.map(byId).filter((e): e is Entry => !!e));
+    // Okunmakta olan yanıt eski dildedir: durdurulur.
+    stopSpeaking();
+    renderLog();
+    renderChips();
   }
 
-  function renderChips(entries: Entry[]) {
-    chips.replaceChildren(
-      ...entries.map((e) => {
-        const b = el("button", "eid-chip", e[lang()].q);
-        b.type = "button";
-        b.addEventListener("click", () => ask(e[lang()].q, e));
-        return b;
-      }),
-    );
-  }
-
-  function bubble(who: "user" | "eid", text: string): HTMLDivElement {
-    const b = el("div", `eid-msg ${who}`);
-    b.append(el("p", "", text));
-    log.append(b);
-    log.scrollTop = log.scrollHeight;
+  function chip(e: Entry): HTMLButtonElement {
+    const b = el("button", "eid-chip", e[lang()].q);
+    b.type = "button";
+    b.addEventListener("click", () => ask(e[lang()].q, e));
     return b;
+  }
+
+  function renderChips() {
+    const { related, exclude } = chipState;
+    if (related.length) chips.replaceChildren(el("span", "eid-related", ui().related), ...related.map(chip));
+    else chips.replaceChildren(...SUGGESTED.map(byId).filter((e): e is Entry => !!e && e !== exclude).map(chip));
+  }
+
+  function renderMsg(m: Msg): HTMLDivElement {
+    const b = el("div", `eid-msg ${m.who}`);
+    if (m.who === "user") {
+      b.append(el("p", "", m.text));
+      return b;
+    }
+    const l = lang();
+    const text = m.kind === "greeting" ? ui().greeting : m.entry ? m.entry[l].a : ui().unknown;
+    b.append(el("p", "", text));
+    if (m.kind === "answer") {
+      const row = el("div", "eid-actions");
+      if (m.entry?.link) row.append(link(m.entry.link.href, m.entry.link[l]));
+      else if (!m.entry) row.append(link(README_URL, ui().unknownLink));
+      const sp = speakButton(text);
+      if (sp) row.append(sp);
+      b.append(row);
+    }
+    return b;
+  }
+
+  function renderLog() {
+    log.replaceChildren(...messages.map(renderMsg));
+    log.scrollTop = log.scrollHeight;
+  }
+
+  function push(m: Msg) {
+    messages.push(m);
+    log.append(renderMsg(m));
+    log.scrollTop = log.scrollHeight;
   }
 
   function stopSpeaking() {
@@ -160,36 +196,20 @@ function mount(): void {
     return b;
   }
 
-  function answer(entry: Entry | undefined, related: Entry[]) {
-    const l = lang();
-    const text = entry ? entry[l].a : ui().unknown;
-    const b = bubble("eid", text);
-    const row = el("div", "eid-actions");
-    if (entry?.link) row.append(link(entry.link.href, entry.link[l]));
-    else if (!entry) row.append(link(README_URL, ui().unknownLink));
-    const sp = speakButton(text);
-    if (sp) row.append(sp);
-    b.append(row);
-    // Sonraki adım için ilgili sorular; yoksa başlangıç önerileri.
-    if (related.length) {
-      renderChips(related);
-      chips.prepend(el("span", "eid-related", ui().related));
-    } else renderChips(SUGGESTED.map(byId).filter((e): e is Entry => !!e && e !== entry));
-    log.scrollTop = log.scrollHeight;
-  }
-
   function ask(question: string, known?: Entry) {
     const q = question.trim().slice(0, 200);
     if (!q) return;
     stopSpeaking();
-    bubble("user", q);
+    push({ who: "user", text: q });
     const matches = rank(q, KNOWLEDGE).map((m) => m.entry);
     const best = known ?? matches[0];
     const related = matches.filter((e) => e !== best).slice(0, 3);
     state = "thinking";
     window.setTimeout(() => {
       state = "idle";
-      answer(best, related);
+      push({ who: "eid", kind: "answer", entry: best });
+      chipState = { related, exclude: best };
+      renderChips();
     }, reduced() ? 0 : 450);
   }
 
@@ -199,7 +219,7 @@ function mount(): void {
     fab.setAttribute("aria-expanded", String(open));
     fab.classList.toggle("open", open);
     if (open) {
-      if (!log.childElementCount) bubble("eid", ui().greeting);
+      if (!messages.length) push({ who: "eid", kind: "greeting" });
       input.focus();
     } else {
       stopSpeaking();
