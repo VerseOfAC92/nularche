@@ -3,7 +3,7 @@
 // çıkış yapılınca silinir ve bir sonraki girişte yeniden girilir. Model tercihleri de bellektedir.
 
 import { createAutoService, type AutoSettings } from "../../../server/src/auto-service.ts";
-import type { AutoBridge } from "../desktop.ts";
+import type { AutoBridge, VoiceEvent } from "../desktop.ts";
 import { getLang, t } from "../i18n/index.ts";
 
 export interface WebAi {
@@ -13,6 +13,7 @@ export interface WebAi {
 
 export function createWebAi(options: { originRoot(): string | null; api?: string }): WebAi {
   let key: string | null = null;
+  const voiceListeners = new Set<(ev: VoiceEvent) => void>();
   let settings: AutoSettings = {};
   const service = createAutoService({
     originRoot: options.originRoot,
@@ -38,8 +39,21 @@ export function createWebAi(options: { originRoot(): string | null; api?: string
       autoRetry: (id) => service.retry(id),
       autoCancel: (id, reply) => service.cancel(id, reply),
       transcribe: (path, mode, language) => service.transcribe(path, mode, language),
+      // Sesli konuşma sayfada çalışır (anahtar zaten bu sekmenin belleğinde).
+      voiceStart: (input) => service.voiceStart(input, (ev) => voiceListeners.forEach((l) => l(ev as VoiceEvent))),
+      voiceAudio: (chunk) => service.voiceAudio(chunk),
+      voiceContext: (nodeId) => service.voiceContext(nodeId),
+      voiceEnd: () => service.voiceEnd(),
+      voiceSay: (text) => service.voiceSay(text),
+      voiceStop: () => service.voiceStop(),
+      transcribeVoice: (data, mime, language) => service.transcribeVoice(data, mime, language),
+      onVoiceEvent: (cb) => {
+        voiceListeners.add(cb);
+        return () => voiceListeners.delete(cb);
+      },
     },
     close() {
+      service.voiceStop();
       key = null;
       settings = {};
     },

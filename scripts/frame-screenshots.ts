@@ -13,7 +13,7 @@ const root = projectRoot();
 const out = path.join(root, "docs", "screenshots");
 const siteOut = path.join(out, "site");
 /** Sitede çerçevesiz kullanılanlar (scripts/build-site.ts SITE_IMAGES). */
-const SITE = new Set(["atrium-lavender", "security-light", "lectio-light", "codex-light", "anamnesis-light", "archipelago-lavender"]);
+const SITE = new Set(["atrium-lavender", "security-light", "lectio-light", "codex-light", "anamnesis-light", "archipelago-lavender", "eidolon-dark"]);
 const dirs = process.argv.slice(2);
 if (!dirs.length) throw new Error("usage: node scripts/frame-screenshots.ts <raw-dir> [...]");
 await mkdir(siteOut, { recursive: true });

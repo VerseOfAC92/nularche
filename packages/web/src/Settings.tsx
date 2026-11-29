@@ -4,6 +4,7 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AiSetup } from "./ai/AiSetup.tsx";
+import { CompanionSettings } from "./ai/CompanionSettings.tsx";
 import { CalendarAccounts } from "./calendar/CalendarSync.tsx";
 import { desktop, webSession } from "./desktop.ts";
 import { getTheme, setTheme, type ThemeChoice } from "./theme.ts";
@@ -45,7 +46,7 @@ const CATEGORIES: Category[] = [
   { id: "keys", icon: "keyboard", label: "settings.catKeys", hint: "settings.catKeysHint", keywords: "kısayol shortcut hotkey klavye keyboard" },
   { id: "publish", icon: "world", label: "settings.catPublish", hint: "settings.catPublishHint", keywords: "yayınla publish site web" },
   { id: "calendar", icon: "calendar", label: "settings.catCalendar", hint: "settings.catCalendarHint", keywords: "takvim calendar google apple icloud" },
-  { id: "ai", icon: "sparkles", label: "settings.catAi", hint: "settings.catAiHint", keywords: "ai yapay zekâ zeka claude chatgpt gemini mcp" },
+  { id: "ai", icon: "sparkles", label: "settings.catAi", hint: "settings.catAiHint", keywords: "ai yapay zekâ zeka claude chatgpt gemini mcp eidolon hologram ses voice hypomnema hafıza memory prooimion özet summary" },
   { id: "about", icon: "info-circle", label: "settings.catAbout", hint: "settings.catAboutHint", keywords: "hakkında about sürüm version lisans license sözlük glossary destek support e-posta email iletişim contact" },
 ];
 
@@ -318,9 +319,12 @@ export function Settings({
       </Card>
     ),
     ai: () => (
-      <Card title={t("settings.ai")} hint={t("settings.aiIntro")}>
-        <AiSetup tick={aiTick} onToast={onToast} />
-      </Card>
+      <>
+        <Card title={t("settings.ai")} hint={t("settings.aiIntro")}>
+          <AiSetup tick={aiTick} onToast={onToast} />
+        </Card>
+        <CompanionSettings onToast={onToast} />
+      </>
     ),
     about: () => (
       <>

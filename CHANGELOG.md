@@ -1,5 +1,58 @@
 # Changelog
 
+## 3.5.0
+
+Nularche AI gets a face, a voice and a memory, in the desktop app and in Nularche Web 1.5. Every new part has its own
+Nularche name, explained in the Nularche language window and the README glossary.
+
+### Eidolon
+- A draggable hologram mask (drawn on a canvas from the Nularche medallion) replaces the Nularche AI button; its
+  position is kept, it can't leave the window, and it shows idle, listening, thinking, speaking and offline states.
+  Name, form of address, colour, size and reduced motion in Settings → AI → Eidolon.
+- The chat bubble opens beside the mask. Conversations are threads: follow-up turns carry earlier turns as context; **+**
+  starts a new one and a conversation can be saved as a note in the Shadow.
+- In automatic mode every write is staged as a preview (update, append, rearrange or create) with a diff, **Apply**,
+  **Discard** and one-click undo; a preview whose note changed since is marked stale and not applied.
+- Voice conversations know the open note (title and content; locked and Crypta notes stay hidden), record turns
+  against it and are told when another note is opened.
+- Semantic search tool: notes are chunked and embedded with the Gemini embedding API (256 dimensions); the local
+  index (`.nularche/ai/semantic.json`) holds vectors and offsets only, is refreshed incrementally, excludes locked
+  and Crypta notes and is never synced.
+
+### Voice
+- Turkish and English. Gemini Live first (16 kHz microphone audio, live transcripts, tool calls staged as previews,
+  next Live model on quota); when every Live model is out of quota, transcription plus the system's speech voice.
+- Eight Gemini voices with a sample in Settings → AI → Voice; changing the voice or language ends an open session.
+- Gap-free playback: the output runs at the stream's sample rate, odd-length chunks carry over, and a short jitter
+  buffer with a fade-in follows any gap. The microphone is half-duplex while Eidolon speaks.
+
+### Hypomnema
+- An approval-only memory: Nularche AI proposes, you save. Add, edit, search, delete, turn off or forget everything
+  in Settings → AI → Hypomnema. Stored in `.nularche/hypomnema.json` (synced with the Origin) or, on the desktop,
+  only on this computer. Nothing from locked notes or closed Crypta Arches.
+
+### Prooimion
+- A once-a-day summary (Listen, Show as text, Not today) of today's events, notes changed yesterday, open to-dos,
+  Anamnesis cards due, the writing streak and goal and recent Vigil results, built only from local data; locked,
+  Crypta and template notes are left out. Settings → AI → Prooimion, with Show now.
+
+### Changes
+- Strata no longer takes scheduled automatic snapshots: only **Take now** and the snapshot taken before a restore.
+
+### Security
+- An open Crypta note's decrypted title is no longer sent with AI requests.
+- Electron permission handlers allow only audio-only media for Nularche's own window, clipboard and full screen.
+- Input limits for voice and memory (voice allow-list, thread ids, audio size and type), and the web app's CSP allows
+  only the Gemini Live WebSocket endpoint in addition.
+
+### Nularche Web 1.5
+- Eidolon, previews, voice (browser microphone, Gemini Live, browser speech voice as fallback), Hypomnema (synced
+  location) and Prooimion in the browser, with the Gemini key kept in the tab's memory.
+
+### Fixes
+- The Prooimion card and the chat bubble follow the light or dark chrome over a background, so text stays readable.
+- The web platform test runner has a per-test timeout.
+
 ## 3.0.0
 
 Stronger protection for your notes, research and writing tools, and knowledge that works for you. Every new part has

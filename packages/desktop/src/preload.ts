@@ -44,6 +44,18 @@ contextBridge.exposeInMainWorld("nularche", {
   autoRun: (requestId: string) => invoke("auto-run", requestId),
   autoRetry: (requestId: string) => invoke("auto-retry", requestId),
   autoCancel: (requestId: string, reply: string) => invoke("auto-cancel", requestId, reply),
+  voiceStart: (input: { lang?: string; voice?: string; thread?: string; record?: boolean; nodeId?: string }) => invoke("voice-start", input),
+  voiceContext: (nodeId: string) => invoke("voice-context", nodeId),
+  voiceAudio: (chunk: string) => ipcRenderer.send("nularche:voice-audio", chunk),
+  voiceEnd: () => invoke("voice-end"),
+  voiceSay: (text: string) => invoke("voice-say", text),
+  voiceStop: () => invoke("voice-stop"),
+  transcribeVoice: (data: string, mime: string, language: string) => invoke("voice-transcribe", data, mime, language),
+  onVoiceEvent: (cb: (ev: unknown) => void) => {
+    const listener = (_e: IpcRendererEvent, ev: unknown) => cb(ev);
+    ipcRenderer.on("nularche:voice-event", listener);
+    return () => ipcRenderer.removeListener("nularche:voice-event", listener);
+  },
   aiDownload: (url: string) => invoke("ai-download", url),
   onAiConnected: (cb: (client: unknown) => void) => {
     const listener = (_e: IpcRendererEvent, c: unknown) => cb(c);

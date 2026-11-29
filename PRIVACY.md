@@ -1,6 +1,6 @@
 # Nularche Privacy Policy
 
-*Last updated: 20 November 2026 (storage and encryption)*
+*Last updated: 29 November 2026 (voice, AI memory and semantic search)*
 
 Nularche is a free, open-source notes app that runs on your own computer. It is made by VerseOfAC
 (verseofac@gmail.com). This policy explains what happens to your data when you use Nularche, including
@@ -74,6 +74,18 @@ notes involved are sent from your computer to Google's Gemini API with your own 
 your Claude, ChatGPT or Gemini app reads and edits notes through a local connection on your computer. Those
 services handle data under their own privacy policies. Nularche never sends your notes to an AI service unless
 you make a request.
+
+- **Voice.** When you press the microphone, your speech is sent to Google's Gemini Live API (or, when its quota is
+  used up, to the Gemini API for transcription) with your own key, together with the note you have open. The
+  microphone is used only while a voice conversation is on, and audio is not stored by Nularche. Spoken answers
+  come from Gemini or from your computer's or browser's own speech voice.
+- **Hypomnema (AI memory).** Facts you approve are stored in your Origin (or only on your computer, if you choose)
+  and are sent to Gemini as context with your requests. You can view, edit, turn off or delete them at any time.
+- **Semantic search.** To search by meaning, the text of your notes (never locked or Crypta notes) is sent to
+  Gemini's embedding API with your own key. Only the resulting numbers are kept, on your computer, and they are
+  never synced.
+- **Prooimion** (the daily summary) is built on your computer from your own data; it is sent to Gemini only if you
+  ask Eidolon to read it aloud.
 
 ## Other connections
 

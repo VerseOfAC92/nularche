@@ -204,6 +204,26 @@ try {
     if (shots) await page.screenshot({ path: path.join(shots, "7-nularche-ai.png") });
     await page.locator(".nai-panel .icon-btn").last().click().catch(() => undefined);
 
+    // 1.5: Eidolon, Hypomnema ve ses ayarları web'de de çalışır. Hafıza Origin'e (Drive'a eşitlenen) yazılır;
+    // "yalnızca bu bilgisayarda" seçeneği web'de kapalıdır.
+    check(await page.locator(".nai-eidolon canvas").count() === 1, "Eidolon sağ altta çiziliyor");
+    await page.getByText("Ayarlar", { exact: true }).first().click();
+    await page.getByRole("tab", { name: "Yapay zekâ" }).click();
+    await page.getByTestId("voice-picker").waitFor({ timeout: 10_000 });
+    check((await page.getByTestId("voice-picker").locator("button").count()) === 8, "ses seçicide sekiz Gemini sesi var");
+    check((await page.getByTestId("voice-listen").count()) === 1, "anahtar girilince ses önizleme düğmesi görünüyor");
+    await page.getByTestId("mem-text").fill("Cevapları madde madde severim");
+    await page.getByTestId("mem-add").click();
+    await page.getByTestId("mem-list").getByText("Cevapları madde madde severim").waitFor({ timeout: 10_000 });
+    const memFile = await page.evaluate(async () => {
+      const r = await fetch("/api/ai/memory");
+      return r.ok ? ((await r.json()) as { location?: string; entries?: { text: string }[] }) : null;
+    });
+    check(!!memFile?.entries?.some((e) => e.text === "Cevapları madde madde severim") && memFile.location === "synced", "Hypomnema kaydı web'de Origin'e yazıldı");
+    check(await page.getByRole("button", { name: "Yalnızca bu bilgisayarda" }).isDisabled(), "web'de yerel hafıza seçeneği kapalı");
+    if (shots) await page.screenshot({ path: path.join(shots, "7b-hypomnema.png") });
+    await page.keyboard.press("Escape");
+
     // Web'de yeni not: arayüzün kullandığı API ile.
     const created = await page.evaluate(async () => {
       const r = await fetch("/api/nodes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Web notu", parentNodeId: null, body: "tarayıcıda yazıldı" }) });

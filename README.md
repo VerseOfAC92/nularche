@@ -12,7 +12,7 @@ Your notes stay on your computer. Your AI is the one you already pay for.</p>
   <a href="https://nularche.verseofac.com/app"><b>Open in browser</b></a> ·
   <a href="#nularche-web-your-notes-in-the-browser">Nularche Web</a> ·
   <a href="#install-from-the-terminal">Terminal install</a> ·
-  <a href="#whats-new-in-300">What's new in 3.0</a> ·
+  <a href="#whats-new-in-350">What's new in 3.5</a> ·
   <a href="#features">Features</a> ·
   <a href="#ai-claude-chatgpt-gemini">AI</a> ·
   <a href="#keyboard-shortcuts">Shortcuts</a> ·
@@ -40,7 +40,7 @@ still no Nularche server: your browser talks directly to your own Google Drive, 
 browser tab. Turn on Google Drive sync in the desktop app once (Settings → Notes and Origin), then sign in on the web.
 
 <p align="center">
-  <img src="docs/screenshots/web-app.png" width="860" alt="Nularche Web in the browser: the sidebar with Arches, a note and the Lock and Sign out buttons, over the Lavender Hills background" />
+  <img src="docs/screenshots/web-app.png" width="860" alt="Nularche Web in the browser: the sidebar with Arches, a note, the Lock and Sign out buttons, Eidolon at the bottom right and the Prooimion question, over the Lavender Hills background" />
 </p>
 
 **How to sign in**
@@ -62,6 +62,21 @@ browser tab. Turn on Google Drive sync in the desktop app once (Settings → Not
 <p align="center">
   <img src="docs/screenshots/web-lock.png" width="860" alt="The Nularche lock screen in the browser: the passphrase opens your notes again without signing in to Google" />
 </p>
+
+### Nularche Web 1.5
+
+Nularche Web gets the same AI companion as the desktop app (see [What's new in 3.5.0](#whats-new-in-350)), running
+entirely in your browser tab with your own Gemini key:
+
+- **Eidolon** replaces the Nularche AI button. Drag it anywhere and click it to chat by text or by voice, in English
+  or Turkish. Voice uses Gemini Live and switches to transcription and your browser's own voice when the Live quota
+  is used up. The microphone opens only while you talk, and only this page may ask for it.
+- **Every edit is a preview first:** Apply, Discard or Undo.
+- **Hypomnema**, the AI's memory, lives in your Origin and syncs through Google Drive (end-to-end encrypted if your
+  notes are), so the desktop app and the web version remember the same things. Nothing is saved without your OK.
+- **Semantic search** finds notes by meaning. Its index is never uploaded to Google Drive and never includes locked
+  or Crypta notes.
+- **Prooimion**, today's summary, is offered on the first visit of the day.
 
 ### Nularche Web 1.0 (22 November 2026)
 
@@ -92,9 +107,78 @@ What stays in the desktop app:
 | Apple Calendar (iCloud) | Apple doesn't let browsers connect to iCloud's calendar server, and Nularche has no server in between. |
 | Claude, ChatGPT, Codex and Antigravity connections | They work through desktop apps and MCP; the web version uses Gemini. |
 | Strata snapshots, Ark backups and .nla archive import/export | They need the computer's file system and keychain. |
+| Keeping Hypomnema (AI memory) only on one computer | The web version reaches your Origin through Google Drive, so its memory is the synced one. |
 | Opening the Origin folder, file pickers, automatic updates | Desktop features. |
 | Locking when the computer sleeps or the screen locks | Browsers can't see this; the web version locks after inactivity instead. |
 | Working offline from a fresh tab | Without "Trust this browser" the web version needs Google Drive to load your notes. |
+
+## What's new in 3.5.0
+
+Nularche 3.5 gives Nularche AI a face, a voice and a memory. **Eidolon**, a hologram mask drawn from the Nularche
+medallion, replaces the AI button: drag it anywhere, click it, and talk to your notes by text or by voice in English or
+Turkish. It knows the note you have open, searches across all of them, and every change it suggests is shown as a
+preview first. It remembers only what you approve, and it can greet each day with a short summary.
+
+<p align="center">
+  <img src="docs/screenshots/eidolon-dark.png" width="860" alt="Eidolon's chat bubble next to the hologram mask: a launch-day checklist proposed for the Project note, shown as a preview with Apply and Discard" />
+</p>
+
+**Eidolon: talk to your notes**
+
+- **A face for Nularche AI.** The hologram mask sits at the bottom right; drag it anywhere (it stays where you leave it)
+  and click it to open a chat bubble beside it. It listens, thinks and speaks with its own animation. Choose its name,
+  how it addresses you, its colour and size, or reduce motion, in **Settings → AI → Eidolon**.
+- **Previews, never surprises.** When Nularche AI wants to change or create a note, you see the change first and choose
+  **Apply** or **Discard**; an applied change can be undone with one click. If the note changed in the meantime, the
+  preview is marked out of date instead of overwriting your work.
+- **Conversations.** Follow-up questions keep the context of the conversation. Start a new one with **+**, or save the
+  whole conversation as a note in the Shadow.
+- **It knows where you are.** The open note is part of the conversation, by text or by voice; switch notes during a
+  voice conversation and Eidolon follows. Ask about all your notes and it searches them.
+- **Semantic search.** "What did I write about saving money last month?" finds the right note even when the words
+  differ. The index stays on this computer, holds numbers rather than your text, and never includes locked or Crypta
+  notes.
+
+**Voice in English and Turkish**
+
+- Press the microphone in the chat bubble and speak; Eidolon answers aloud in the language you spoke. It uses
+  **Gemini Live** with your own key, and when the Live quota is used up it switches by itself to transcription plus
+  your system's own voice.
+- Pick one of eight Gemini voices in **Settings → AI → Voice** and hear a short sample before you choose.
+- The microphone opens only while you talk. Edits asked for by voice are previews too.
+
+<p align="center">
+  <img src="docs/screenshots/companion-settings-light.png" width="49%" alt="Settings → AI → Eidolon: name, how it addresses you, colour, size and reduce motion, with a live preview of the mask" />
+  <img src="docs/screenshots/hypomnema-light.png" width="49%" alt="Settings → AI → Hypomnema: remembered facts with their categories, where the memory is kept, and Forget everything" />
+</p>
+
+**Hypomnema: a memory you control**
+
+- Nularche AI can remember short facts, such as how you like answers or the name of your project, but it always asks
+  first; nothing is saved automatically. Add, edit, search and delete entries in **Settings → AI → Hypomnema**, turn
+  the memory off, or forget everything.
+- Keep it with your Origin (synced through Google Drive, encrypted if your notes are) or only on this computer.
+  Nothing from locked notes or closed Crypta Arches goes into it.
+
+**Prooimion: today's summary**
+
+<p align="center">
+  <img src="docs/screenshots/prooimion-light.png" width="860" alt="Prooimion beside Eidolon: good afternoon, open to-dos, flashcards due, the writing streak and Vigil results" />
+</p>
+
+- On the first launch of the day, Eidolon asks whether you'd like to hear today's summary: **Listen**, **Show as
+  text** or **Not today**. It brings together today's events, notes changed yesterday, open to-dos, Anamnesis cards
+  due, your writing streak and goal, and recent Vigil results, built only from your own data. Locked, Crypta and
+  template notes are left out.
+
+**Also in 3.5**
+
+- **Strata snapshots are now taken only when you press Take now** (and before a restore, so it can be undone).
+  Scheduled automatic snapshots are gone.
+- Crypta: an open Crypta note's title is no longer sent with AI requests.
+- The desktop app now grants a page only the permissions it needs: the microphone (audio only, for Nularche's own
+  window), the clipboard and full screen.
+- Eidolon, Hypomnema and Prooimion are explained in the Nularche language window.
 
 ## What's new in 3.0.0
 
@@ -119,8 +203,8 @@ Every new part has its own Nularche name, explained in the Nularche language win
   The password is never stored, so it can't be recovered.
 - **Custos (auto-lock):** open locked notes and Crypta Arches close by themselves after a period without activity
   (1 to 60 minutes, 5 by default), and always at once when the computer sleeps or the screen locks.
-- **Strata (snapshots):** your whole Origin, notes and attachments, is saved as a snapshot every 15 minutes when
-  something changed, and any time you press **Take now**. Snapshots are content-addressed and incremental (an unchanged
+- **Strata (snapshots):** your whole Origin, notes and attachments, is saved as a snapshot whenever you press
+  **Take now** (nothing is taken automatically on a schedule). Snapshots are content-addressed and incremental (an unchanged
   file is never stored twice) and encrypted with a key kept in your system keychain. See what changed, preview a note,
   bring back one file or restore the whole Origin; a snapshot of the current state is taken first, so a restore can be
   undone. Snapshots stay on this computer and never go to Google Drive. Locking a note removes its unencrypted versions
@@ -822,11 +906,12 @@ settings grouped in cards on the right. The window remembers the last category y
 
 ## AI (Claude, ChatGPT, Gemini)
 
-<p align="center"><img src="docs/screenshots/ai-dark.png" width="860" alt="Nularche AI window" /></p>
+<p align="center"><img src="docs/screenshots/ai-dark.png" width="860" alt="Nularche AI in Eidolon's chat bubble" /></p>
 
-The **Nularche AI** window sits at the bottom right. You can drag it anywhere or minimise it. Open a page and choose
-an action: **Fix · Summarise · Expand · To-dos · Link related notes · Translate**. You can also write your own request
-or select text to work on just that part. Every AI edit can be undone with one click.
+Click **Eidolon**, the hologram mask at the bottom right, to open Nularche AI in a chat bubble; drag the mask anywhere.
+Open a page and choose an action: **Fix · Summarise · Expand · To-dos · Link related notes · Translate**. You can also
+write your own request, select text to work on just that part, or talk by voice in automatic mode. In automatic mode
+every edit is shown as a preview to apply or discard, and every applied edit can be undone with one click.
 
 | Mode | How it works | Cost |
 | --- | --- | --- |
@@ -897,8 +982,10 @@ Every command's shortcut can be changed in **Settings → Keyboard shortcuts**.
 
 Inside the Origin, the hidden `.nularche/` folder holds the app's own data, which travels and is backed up with your
 notes: `ui.json` (preferences, word log), `history/` (snapshots and named checkpoints), `comments/` (comment threads),
-`capture.json` (smart-capture rules), `snippets/` (CSS snippets), `annotations/` (Lectio highlights) and
-`anamnesis.json` (flashcard review state). `snapshots/` holds the encrypted Strata snapshots; like automatic version
+`capture.json` (smart-capture rules), `snippets/` (CSS snippets), `annotations/` (Lectio highlights),
+`anamnesis.json` (flashcard review state) and `hypomnema.json` (Nularche AI's memory, unless you keep it only on this
+computer, in `ai/`). `ai/` also holds Nularche AI's request history and the semantic search index; it stays on this
+computer. `snapshots/` holds the encrypted Strata snapshots; like automatic version
 history, they stay on this computer and are never synced to Google Drive. Automatic backups go to the folder you choose.
 
 **Uninstall:** delete `Nularche.app` (macOS), use **Settings → Apps** (Windows) or run `sudo apt remove nularche`
@@ -949,6 +1036,9 @@ rm -rf ~/Library/Preferences/io.nularche.app ~/Library/Application\ Support/Nula
 | **Speculum** | A live query block that lists notes by tag, Arche or property. |
 | **Anamnesis** | Flashcards from `Question :: Answer` lines, reviewed with FSRS spaced repetition. |
 | **Claritas** | The readability score next to the word count. |
+| **Eidolon** | The hologram face of Nularche AI; click it to chat by text or voice (Turkish and English). |
+| **Hypomnema** | Nularche AI's memory: short facts you approved, managed in Settings → AI. |
+| **Prooimion** | Today's summary, offered on the first launch of the day. |
 
 ## Development
 

@@ -182,14 +182,14 @@ try {
   await shot("4-baglandi");
   await page.getByRole("button", { name: "İleri" }).click();
   await page.getByRole("button", { name: "Başla" }).click();
-  // Sihirbaz bitince AI paneli kendiliğinden açılmaz (karşılama ekranını kapatmaz); sağ alttaki düğmeyle açılır.
-  await page.locator(".nai-fab").click();
+  // Sihirbaz bitince AI paneli kendiliğinden açılmaz (karşılama ekranını kapatmaz); sağ alttaki Eidolon ile açılır.
+  await page.locator(".nai-eidolon").click();
   await page.locator(".nai-panel").waitFor();
   await shot("5-nularche-ai");
   await client.close();
 
   // Otomatik mod: Gemini anahtarı → Nularche AI isteği arka planda işlenir, cevap pencerede görünür.
-  await page.locator(".nai-panel .icon-btn").click(); // küçült
+  await page.locator(".nai-panel .icon-btn").last().click(); // küçült
   await page.locator(".sidebar-foot .side-btn").last().click(); // Ayarlar
   // 2.0: ayarlar kategorilere ayrıldı.
   await page.getByRole("tab", { name: "Yapay zekâ" }).click();
@@ -222,6 +222,11 @@ try {
   await page.locator(".claude-btn").click();
   await page.getByRole("button", { name: /Düzelt/ }).click();
   await page.getByText("İçeriği düzelttim.").waitFor({ timeout: 15_000 });
+  // Düzenleme önce önizleme önerisidir: not değişmez; "Uygula" ile yazılır.
+  await page.getByTestId("nai-apply").waitFor({ timeout: 10_000 });
+  assert.match((await page.locator(".editor .ProseMirror").innerText()).trim(), /^hatalı içerik$/);
+  await page.getByTestId("nai-apply").click();
+  await page.locator(".editor .ProseMirror", { hasText: "Gemini tarafından düzeltilmiş içerik" }).waitFor({ timeout: 10_000 });
   await page.getByText("Gemini tarafından düzeltilmiş içerik").first().waitFor({ timeout: 10_000 });
   await page.getByText("gemini-3.6-flash", { exact: false }).first().waitFor({ timeout: 5_000 });
   assert.equal(geminiCalls, 2);
@@ -236,28 +241,38 @@ try {
   await shot("8-gecmis-temizlendi");
   assert.match(systems.at(-1)!, /reply to the user in Turkish/);
 
-  // Nularche AI penceresi başlığından sürüklenir; konum kalıcıdır, çift tıklayınca yerine döner.
-  const head = page.locator(".nai-head");
-  const before = (await page.locator(".nai-panel").boundingBox())!;
-  const hb = (await head.boundingBox())!;
-  await page.mouse.move(hb.x + 60, hb.y + hb.height / 2);
+  // Eidolon sürüklenir (4 px'den kısa hareket tıklamadır); sohbet balonu onu izler, konum kalıcıdır ve görüş
+  // alanının dışına taşınamaz.
+  const eid = page.locator(".nai-eidolon");
+  const eb = (await eid.boundingBox())!;
+  const pb = (await page.locator(".nai-panel").boundingBox())!;
+  await page.mouse.move(eb.x + eb.width / 2, eb.y + eb.height / 2);
   await page.mouse.down();
-  await page.mouse.move(hb.x - 240, hb.y - 120, { steps: 8 });
+  await page.mouse.move(eb.x + eb.width / 2 - 300, eb.y + eb.height / 2 - 120, { steps: 8 });
   await page.mouse.up();
-  const after = (await page.locator(".nai-panel").boundingBox())!;
-  assert.ok(Math.abs(after.x - (before.x - 300)) < 3 && Math.abs(after.y - (before.y - 120 - hb.height / 2)) < 3, `sürüklenmedi: ${JSON.stringify({ before, after })}`);
-  assert.ok(await page.evaluate(() => localStorage.getItem("nlc-nai-pos")), "konum kaydedilmedi");
-  // Görüş alanının dışına taşınamaz.
-  await page.mouse.move(after.x + 60, after.y + 15);
+  const ea = (await eid.boundingBox())!;
+  assert.ok(Math.abs(ea.x - (eb.x - 300)) < 3 && Math.abs(ea.y - (eb.y - 120)) < 3, `Eidolon sürüklenmedi: ${JSON.stringify({ eb, ea })}`);
+  assert.ok(await page.locator(".nai-panel").count(), "sürükleme balonu kapattı (tıklama sayıldı)");
+  const pa = (await page.locator(".nai-panel").boundingBox())!;
+  assert.ok(pa.x !== pb.x || pa.y !== pb.y, `balon Eidolon'u izlemedi: ${JSON.stringify({ pb, pa })}`);
+  assert.ok(await page.evaluate(() => localStorage.getItem("nlc-eidolon-pos")), "konum kaydedilmedi");
+  await page.mouse.move(ea.x + ea.width / 2, ea.y + ea.height / 2);
   await page.mouse.down();
   await page.mouse.move(-500, -500, { steps: 4 });
   await page.mouse.up();
-  const clamped = (await page.locator(".nai-panel").boundingBox())!;
-  assert.ok(clamped.x >= 7 && clamped.y >= 7, `pencere dışarı taştı: ${JSON.stringify(clamped)}`);
+  const clamped = (await eid.boundingBox())!;
+  assert.ok(clamped.x >= 0 && clamped.y >= 0, `Eidolon dışarı taştı: ${JSON.stringify(clamped)}`);
+  const pc = (await page.locator(".nai-panel").boundingBox())!;
+  const vp = page.viewportSize() ?? (await page.evaluate(() => ({ width: innerWidth, height: innerHeight })));
+  assert.ok(pc.x >= 0 && pc.y >= 0 && pc.x + pc.width <= vp.width + 1 && pc.y + pc.height <= vp.height + 1, `balon dışarı taştı: ${JSON.stringify(pc)}`);
   await shot("9-surukle");
-  await head.dblclick({ position: { x: 60, y: hb.height / 2 } });
-  const reset = (await page.locator(".nai-panel").boundingBox())!;
-  assert.ok(Math.abs(reset.x - before.x) < 2 && Math.abs(reset.y - before.y) < 2, "çift tıklama konumu sıfırlamadı");
+  // Eski yerine taşınır ve balon küçültülür (sonraki adımlar kenar çubuğunu kullanır).
+  await page.mouse.move(clamped.x + clamped.width / 2, clamped.y + clamped.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(eb.x + eb.width / 2, eb.y + eb.height / 2, { steps: 8 });
+  await page.mouse.up();
+  await page.locator(".nai-panel .icon-btn").last().click();
+  await page.locator(".nai-panel").waitFor({ state: "detached" });
 
   // Dil: Ayarlar → English; arayüz, kayıtlı ayar ve yapay zekâ cevap dili İngilizceye geçer.
   await page.locator(".sidebar-foot .side-btn").last().click();
@@ -270,6 +285,7 @@ try {
   const saved = JSON.parse(await readFile(path.join(userData, "config", "settings.json"), "utf8"));
   assert.equal(saved.language, "en");
   await page.getByRole("button", { name: "Close" }).first().click();
+  await page.locator(".nai-eidolon").click();
   await page.getByPlaceholder("What should Gemini do?").fill("Fix this note");
   await page.keyboard.press("Enter");
   await page.waitForFunction(() => document.querySelectorAll(".nai-reply").length >= 1, undefined, { timeout: 15_000 });
@@ -338,6 +354,23 @@ try {
   await page.evaluate((id) => (location.hash = id), note);
   await page.reload();
   await page.locator(".main.has-bg .editor .ProseMirror").waitFor({ timeout: 10_000 });
+  // Prooimion: günün ilk açılışında sorulur (önceki oturumda sohbet açılınca ertelenmişti). Kart içeriği kadar yer
+  // kaplar ve sorusu okunur; "Bugün değil" denince yeniden yüklemede bir daha sorulmaz.
+  const proo = page.getByTestId("prooimion");
+  await proo.waitFor({ timeout: 10_000 });
+  const pbox = (await proo.boundingBox())!;
+  assert.ok(pbox.height < 220, `Prooimion kartı çok uzun: ${pbox.height}`);
+  const askColor = await proo.locator(".proo-ask p").evaluate((el) => [getComputedStyle(el).color, getComputedStyle(el).opacity]);
+  assert.equal(askColor[1], "1", `soru soluk: ${askColor}`);
+  // Lavanta arka planda kenar açıktır: kart zemini açık, soru koyu renkte olmalı (koyu temada da).
+  assert.equal(askColor[0], "rgb(31, 35, 40)", `soru rengi zeminle uyumsuz: ${askColor}`);
+  await shot("14b-prooimion");
+  await proo.getByRole("button", { name: "Bugün değil" }).click();
+  await proo.waitFor({ state: "detached" });
+  await page.reload();
+  await page.locator(".main.has-bg .editor .ProseMirror").waitFor({ timeout: 10_000 });
+  await page.waitForTimeout(2500);
+  assert.equal(await page.getByTestId("prooimion").count(), 0, "Prooimion aynı gün yeniden soruldu");
   const pageWidth = async (w: number) => {
     await app.evaluate(({ BrowserWindow }, w) => BrowserWindow.getAllWindows()[0].setSize(w, 860), w);
     await page.waitForTimeout(400);

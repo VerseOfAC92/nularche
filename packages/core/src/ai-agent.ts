@@ -3,7 +3,9 @@
 // alma kopyası alınır ve sonuç, isteğin cevabı olarak Nularche AI penceresinde görünür.
 
 import { AiActivity, REPLY_LANGUAGE_NAME, type AiRequest, type ReplyLanguage } from "./ai-activity.ts";
-import { NodeError, NodeStore, SHADOW, type NodeMeta } from "./node-store.ts";
+import { appendedBody, NodeError, NodeStore, SHADOW, type NodeMeta } from "./node-store.ts";
+import { AiMemory, MEMORY_CATEGORIES } from "./ai-memory.ts";
+import type { SemanticIndex } from "./semantic-index.ts";
 import { rearrangeBlocks, splitBlocks, type BlockItem } from "./blocks.ts";
 
 /** Bu uzunluğun üstündeki notlar baştan yazılmaz; numaralı bloklar olarak gösterilir ve rearrange_node ile düzenlenir. */
@@ -227,6 +229,35 @@ const TOOLS = [
   },
 ];
 
+/** Hypomnema araçları: hafızada arama ve kullanıcının onayına sunulan yeni kayıt. */
+const MEMORY_TOOLS = [
+  {
+    name: "recall_memory",
+    description: "Kullanıcının onayladığı hafızada (Hypomnema) arama yapar: tercihler, projeler, kişiler, kimlik bilgileri.",
+    parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  },
+  {
+    name: "propose_memory",
+    description:
+      "Kullanıcı hakkında ileride işe yarayacak kalıcı bir bilgiyi hafızaya eklemeyi önerir; kullanıcı onaylarsa kaydedilir. Kısa ve tek bir gerçek olsun.",
+    parameters: {
+      type: "object",
+      properties: { text: { type: "string" }, category: { type: "string", enum: [...MEMORY_CATEGORIES] } },
+      required: ["text"],
+    },
+  },
+];
+
+/** Anlam bazlı arama aracı (embedding dizini varsa). */
+const SEMANTIC_TOOLS = [
+  {
+    name: "semantic_search",
+    description:
+      "Notlarda anlam bazlı arama yapar: sözcükler birebir geçmese de konuyla ilgili parçaları bulur (ör. 'geçen ay yazdığım bütçe fikirleri'). Kesin sözcük için search_nodes, konu/fikir için bunu kullan.",
+    parameters: { type: "object", properties: { query: { type: "string" } }, required: ["query"] },
+  },
+];
+
 const SYSTEM = [
   "Sen Nularche AI'sın: kullanıcının Nularche not uygulamasındaki notları (Node'lar) üzerinde çalışan bir asistansın.",
   "Kullanıcının isteğini araçları kullanarak yerine getir. Bir Node'u değiştirirken update_node'a güncel revision'ı base_revision olarak ver; çakışma olursa read_node ile yeniden oku.",
@@ -240,13 +271,77 @@ const replyLanguageRule = (req: AiRequest) =>
   `Write your final reply to the user in ${REPLY_LANGUAGE_NAME[req.language ?? "tr"]}. Do not change the language of the notes unless the request asks for it.`;
 
 const WRITE_TOOLS = new Set(["update_node", "rearrange_node", "append_to_node", "create_node"]);
+const PREVIEW_RULE =
+  "Not değiştiren araçlar değişikliği hemen uygulamaz: değişiklik kullanıcıya önizleme olarak gösterilir, kullanıcı onaylarsa uygulanır. Cevabında değişikliği önerdiğini ve önizlemeden onaylayabileceğini kısaca söyle; 'yaptım' ya da 'değiştirdim' deme.";
+const MEMORY_RULE =
+  "Hypomnema, kullanıcının onayladığı hafızadır. Kullanıcı hakkında ileride işe yarayacak kalıcı bir bilgi (tercih, proje, kişi, kimlik) öğrenirsen propose_memory ile öner; kullanıcı onaylarsa kaydedilir. Geçici ayrıntıları, not içeriklerini, parolaları ve gizli bilgileri önerme. Kullanıcının geçmişine ya da tercihlerine dair bir şey gerekirse recall_memory ile ara.";
+const VOICE_RULE = "Cevabın sesli okunacak: kısa ve doğal konuşma cümleleri kur, Markdown, liste ve emoji kullanma.";
 const READ_ONLY_RULE = "Bu istek yalnızca cevap istiyor: notları değiştirecek araçların yok; yalnızca oku ve cevap yaz.";
 
 const summary = (m: NodeMeta) => ({ id: m.id, title: m.title, path: m.path, parent_node_id: m.parentNodeId });
 
-async function runTool(store: NodeStore, activity: AiActivity, requestId: string, name: string, args: Record<string, any>): Promise<unknown> {
+const PREVIEW_NOTE = "Önizleme olarak kullanıcıya gösterildi; kullanıcı onaylarsa uygulanacak. Henüz uygulanmadı.";
+
+/** Önizleme modunda not değiştiren araçlar: değişiklik hesaplanır ve öneri olarak kaydedilir, not değişmez. */
+async function stageTool(store: NodeStore, activity: AiActivity, requestId: string, name: string, args: Record<string, any>): Promise<unknown> {
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  if (name === "create_node") {
+    const parent = args.parent_node_id === "root" ? null : args.parent_node_id === "shadow" || !args.parent_node_id ? "shadow" : String(args.parent_node_id);
+    const p = await activity.addProposal(requestId, { kind: "create", title: String(args.title ?? "").trim() || "Adsız", parentNodeId: parent, before: "", after: str(args.body) ?? "" });
+    return { proposed: true, proposal_id: p.id, note: PREVIEW_NOTE };
+  }
+  const id = String(args.node);
+  const current = await store.read(id);
+  if (current.locked) throw new NodeError("invalid", "ai_note_locked");
+  // Aynı turda daha önce önerilen hâl: ikinci düzenleme onun üzerine yapılır.
+  const pending = await activity.pendingProposal(requestId, current.id);
+  const base = pending?.after ?? current.body;
+  if (pending === null && args.base_revision && args.base_revision !== current.revision) throw new NodeError("conflict", "ai_note_changed");
+  let after = base;
+  let kind: "update" | "append" | "rearrange" = "update";
+  let newTitle: string | undefined;
+  if (name === "update_node") {
+    after = str(args.body) ?? base;
+    const t = str(args.title)?.trim();
+    if (t && t !== current.title) newTitle = t;
+  } else if (name === "append_to_node") {
+    after = appendedBody(base, String(args.text ?? ""));
+    kind = "append";
+  } else if (name === "rearrange_node") {
+    const built = rearrangeBlocks(splitBlocks(base), (Array.isArray(args.items) ? args.items : []) as BlockItem[], (Array.isArray(args.drop) ? args.drop : []).map(Number));
+    if ("error" in built) throw new NodeError("invalid", "ai_rearrange", { detail: built.error });
+    after = built.body;
+    kind = "rearrange";
+  } else throw new NodeError("invalid", "unknown_tool", { name });
+  if (after === base && !newTitle) return { unchanged: true, note: "Değişiklik yok." };
+  const p = await activity.addProposal(requestId, { kind, nodeId: current.id, title: current.title, newTitle, before: current.body, after, baseRevision: current.revision });
+  return { proposed: true, proposal_id: p.id, ...summary(current), note: PREVIEW_NOTE };
+}
+
+async function runTool(
+  store: NodeStore,
+  activity: AiActivity,
+  requestId: string,
+  name: string,
+  args: Record<string, any>,
+  memory?: AiMemory,
+  preview?: boolean,
+  semantic?: SemanticIndex,
+): Promise<unknown> {
+  const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  if (preview && WRITE_TOOLS.has(name)) return stageTool(store, activity, requestId, name, args);
   switch (name) {
+    case "semantic_search": {
+      if (!semantic) return { results: [], note: "Anlam bazlı arama kullanılamıyor; search_nodes kullan." };
+      const { hits, pending } = await semantic.search(store, String(args.query ?? ""), 8);
+      return { results: hits, ...(pending ? { note: `Dizin henüz tamamlanmadı (${pending} not sırada); search_nodes ile de ara.` } : {}) };
+    }
+    case "recall_memory":
+      return { entries: memory ? (await memory.search(String(args.query ?? ""), 8)).map((e) => ({ text: e.text, category: e.category })) : [] };
+    case "propose_memory": {
+      const m = await activity.addMemoryProposal(requestId, String(args.text ?? ""), MEMORY_CATEGORIES.includes(args.category) ? args.category : "notes");
+      return { proposed: true, id: m.id, note: "Kullanıcıya soruldu; onaylarsa hafızaya eklenecek." };
+    }
     case "list_nodes": {
       let all = await store.list();
       if (args.parent_node_id === "root") all = all.filter((m) => m.archeId === m.id);
@@ -256,6 +351,8 @@ async function runTool(store: NodeStore, activity: AiActivity, requestId: string
     case "read_node": {
       const n = await store.read(String(args.node));
       if (n.locked) return { ...summary(n), locked: true, body: "", note: "Bu not kilitli; içeriği okunamaz." };
+      const pending = preview ? await activity.pendingProposal(requestId, n.id) : null;
+      if (pending) return { ...summary(n), revision: n.revision, tags: n.tags, body: pending.after, note: "Bu turda önerdiğin (henüz uygulanmamış) hâl." };
       if (n.body.length > LONG_NOTE_CHARS)
         return { ...summary(n), revision: n.revision, tags: n.tags, long: true, note: "Uzun not: [n] numaralı bloklar olarak gösterildi; düzenlemek için rearrange_node kullan.", blocks: numbered(n.body) };
       return { ...summary(n), revision: n.revision, tags: n.tags, body: n.body };
@@ -319,6 +416,12 @@ export interface AgentOptions {
   deadlineMs?: number;
   /** Kullanıcı isteği iptal ettiğinde tetiklenir. */
   signal?: AbortSignal;
+  /** Hypomnema: kullanıcının onayladığı hafıza (yoksa hafıza araçları da yok). */
+  memory?: AiMemory;
+  /** Asistanın adı ve kullanıcıya nasıl hitap edeceği (Eidolon ayarları). */
+  persona?: { assistantName?: string; userName?: string };
+  /** Anlam bazlı arama dizini (embedding modeli varsa). */
+  semantic?: SemanticIndex;
 }
 
 export interface AgentResult {
@@ -351,13 +454,82 @@ async function buildIntro(o: AgentOptions, req: AiRequest): Promise<string> {
 }
 
 /** Tek bir modelle konuşmayı yürütür; cevap metnini döndürür ya da AgentError fırlatır. */
+/** Ayarlardaki ad ve hitap: tek satır, kısa (istem yalnızca kullanıcının kendi ayarından gelir). */
+const personaText = (v: string | undefined) => (v ?? "").replace(/[\r\n\t]+/g, " ").trim().slice(0, 40);
+
+/** Sistem istemi: temel kurallar, dil, kişilik, hafıza çekirdeği, önizleme ve ses kuralları. */
+export async function systemPrompt(
+  o: Pick<AgentOptions, "memory" | "persona">,
+  req: Pick<AiRequest, "language" | "readOnly" | "preview" | "voice">,
+  /** Sesli konuşmada dil: "auto" kullanıcının konuştuğu dilde (Türkçe ya da İngilizce) cevap verir. */
+  languageMode?: "auto" | "tr" | "en",
+): Promise<string> {
+  const parts = [
+    SYSTEM,
+    languageMode === "auto"
+      ? "The user may speak Turkish or English. Always reply in the language the user just spoke (Turkish or English). Do not change the language of the notes unless the request asks for it."
+      : replyLanguageRule({ ...(req as AiRequest), language: languageMode ?? req.language }),
+  ];
+  const name = personaText(o.persona?.assistantName);
+  const user = personaText(o.persona?.userName);
+  if (name && name !== "Nularche AI") parts.push(`Kullanıcı sana "${name}" adını verdi; kendinden bu adla söz et.`);
+  if (user) parts.push(`Kullanıcıya "${user}" diye hitap et.`);
+  if (req.readOnly) parts.push(READ_ONLY_RULE);
+  else if (req.preview) parts.push(PREVIEW_RULE);
+  if (o.memory) {
+    parts.push(MEMORY_RULE);
+    const core = await o.memory.core();
+    if (core.text) parts.push(`Hypomnema (kullanıcının onayladığı hafıza${core.omitted ? `; ${core.omitted} kayıt daha recall_memory ile aranabilir` : ""}):\n${core.text}`);
+  }
+  if (req.voice) parts.push(VOICE_RULE);
+  return parts.join("\n");
+}
+
+/** İsteğin kullanabileceği araçlar. */
+export function agentTools(o: Pick<AgentOptions, "memory" | "semantic">, req: Pick<AiRequest, "readOnly">) {
+  return [...(req.readOnly ? TOOLS.filter((t) => !WRITE_TOOLS.has(t.name)) : TOOLS), ...(o.memory ? MEMORY_TOOLS : []), ...(o.semantic ? SEMANTIC_TOOLS : [])];
+}
+
+/** Tek bir ajan aracını çalıştırır (Live sesli oturumu da aynı araçları kullanır; önizleme modunda düzenlemeler öneridir). */
+export function runAgentTool(o: Pick<AgentOptions, "store" | "activity" | "memory" | "semantic">, req: Pick<AiRequest, "id" | "readOnly" | "preview">, name: string, args: Record<string, unknown>): Promise<unknown> {
+  if (req.readOnly && WRITE_TOOLS.has(name)) throw new NodeError("invalid", "ai_read_only");
+  return runTool(o.store, o.activity, req.id, name, args as Record<string, any>, o.memory, req.preview, o.semantic);
+}
+
+/** Live (sesli) konuşmayı destekleyen modeller, deneme sırasıyla (yeni sürüm önce; yalnızca yazıya döken modeller hariç). */
+export function rankLiveModels(models: { name: string; supportedGenerationMethods?: string[] }[]): string[] {
+  const usable = models
+    .filter((m) => m.supportedGenerationMethods?.includes("bidiGenerateContent"))
+    .map((m) => m.name.replace(/^models\//, ""))
+    .filter((n) => /^gemini-/.test(n) && !/(transcribe|translate|tts|embedding|image)/.test(n));
+  const version = (n: string) => Number(/gemini-(\d+(?:\.\d+)?)/.exec(n)?.[1] ?? 0);
+  const native = (n: string) => (/native-audio|live/.test(n) ? 1 : 0);
+  return [...new Set(usable)].sort((a, b) => native(b) - native(a) || version(b) - version(a) || a.localeCompare(b));
+}
+
+/** Anahtarla kullanılabilen Live modelleri. */
+export async function liveModels(apiKey: string, fetchImpl: Fetch = fetch, api = GEMINI_API): Promise<string[]> {
+  const data = await call(fetchImpl, api, apiKey, "models?pageSize=200");
+  return rankLiveModels(data.models ?? []);
+}
+
 async function converse(o: AgentOptions, req: AiRequest, model: string, fetchImpl: Fetch, signal: AbortSignal): Promise<string> {
-  const contents: any[] = [{ role: "user", parts: [{ text: await buildIntro(o, req) }] }];
+  // Çok turlu sohbet: aynı konuşmanın önceki turları (kullanıcının sözü ve cevap) bağlam olarak gider.
+  const history = req.thread ? await o.activity.threadHistory(req.thread, req.id) : [];
+  const contents: any[] = [
+    ...history.flatMap((h) => [
+      { role: "user", parts: [{ text: h.instruction }] },
+      { role: "model", parts: [{ text: h.reply }] },
+    ]),
+    { role: "user", parts: [{ text: await buildIntro(o, req) }] },
+  ];
+  const system = await systemPrompt(o, req);
+  const tools = agentTools(o, req);
   for (let step = 0; step < (o.maxSteps ?? 12); step++) {
     const data = await call(fetchImpl, o.api ?? GEMINI_API, o.apiKey, `models/${encodeURIComponent(model)}:generateContent`, {
-      systemInstruction: { parts: [{ text: `${SYSTEM}\n${replyLanguageRule(req)}${req.readOnly ? `\n${READ_ONLY_RULE}` : ""}` }] },
+      systemInstruction: { parts: [{ text: system }] },
       contents,
-      tools: [{ functionDeclarations: req.readOnly ? TOOLS.filter((t) => !WRITE_TOOLS.has(t.name)) : TOOLS }],
+      tools: [{ functionDeclarations: tools }],
       generationConfig: { temperature: 0.3 },
     }, signal);
     const parts: any[] = data?.candidates?.[0]?.content?.parts ?? [];
@@ -380,7 +552,7 @@ async function converse(o: AgentOptions, req: AiRequest, model: string, fetchImp
       let response: unknown;
       try {
         if (req.readOnly && WRITE_TOOLS.has(name)) throw new NodeError("invalid", "ai_read_only");
-        response = { result: await runTool(o.store, o.activity, req.id, name, args ?? {}) };
+        response = { result: await runTool(o.store, o.activity, req.id, name, args ?? {}, o.memory, req.preview, o.semantic) };
       } catch (err) {
         response = { error: err instanceof NodeError ? `${err.code}: ${err.message}` : String((err as Error).message ?? err) };
       }

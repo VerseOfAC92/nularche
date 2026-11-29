@@ -11,6 +11,8 @@ import { parseNodeFile } from "./node-file.ts";
 import { NodeError, type NodeDoc, type NodeStore } from "./node-store.ts";
 
 export const AI_DIR = ".nularche/ai";
+/** Gelen kutusu hedefi (node-store'daki SHADOW ile aynı; döngüsel içe aktarma olmasın diye burada). */
+const SHADOW_TARGET = "shadow";
 /** Node başına saklanan en fazla anlık kopya. */
 const MAX_SNAPSHOTS_PER_NODE = 30;
 /** Bir isteğin, AI tarafından alındıktan sonra değişiklikleri üstlenebileceği süre. */
@@ -36,6 +38,40 @@ export interface AiChange {
 }
 
 export type AiRequestStatus = "pending" | "received" | "done" | "failed";
+
+/**
+ * Önizleme önerisi: Nularche AI (Gemini) bir notu doğrudan değiştirmez; değişikliği burada önerir, kullanıcı
+ * önceki ve sonraki hâli görüp "Uygula" derse uygulanır (geri alınabilir), "Vazgeç" derse atılır.
+ */
+export interface AiProposal {
+  id: string;
+  kind: "update" | "append" | "rearrange" | "create";
+  /** Değişen not (oluşturmada yok). */
+  nodeId?: string;
+  /** Notun şu anki başlığı (oluşturmada yeni notun başlığı). */
+  title: string;
+  /** Başlık da değişecekse yeni başlık. */
+  newTitle?: string;
+  /** Oluşturmada üst not: id, kök için null, gelen kutusu için "shadow". */
+  parentNodeId?: string | null;
+  before: string;
+  after: string;
+  /** Önerinin dayandığı sürüm: not o zamandan beri değiştiyse öneri uygulanmaz. */
+  baseRevision?: string;
+  status: "pending" | "applied" | "discarded" | "stale";
+  resolvedAt?: number;
+}
+
+/** Nularche AI'nın hatırlamak istediği bilgi: kullanıcı onaylarsa Hypomnema'ya eklenir. */
+export interface AiMemoryProposal {
+  id: string;
+  text: string;
+  category: string;
+  status: "pending" | "saved" | "dismissed";
+}
+
+/** Önizleme önerisinin metin sınırı (önceki ve sonraki hâl ayrı ayrı). */
+export const PROPOSAL_TEXT_MAX = 400_000;
 
 export type ReplyLanguage = "tr" | "en";
 
@@ -67,6 +103,14 @@ export interface AiRequest {
   cancelled?: boolean;
   /** Yalnızca cevap: yapay zekâ hiçbir notu değiştiremez. */
   readOnly?: boolean;
+  /** Konuşma: aynı konuşmanın önceki turları bağlam olarak gönderilir (çok turlu sohbet). */
+  thread?: string;
+  /** Düzenlemeler önizleme önerisi olarak gelir, kullanıcı onaylayınca uygulanır (Nularche AI'nın Gemini modu). */
+  preview?: boolean;
+  proposals?: AiProposal[];
+  memoryProposals?: AiMemoryProposal[];
+  /** Sesle verilen istek (cevap ayrıca seslendirilir). */
+  voice?: boolean;
 }
 
 /** Bu süreden uzun "işleniyor" durumunda kalan istek sahipsiz sayılır (uygulama kapanmış ya da bağlantı kopmuş). */
@@ -136,6 +180,9 @@ export class AiActivity {
     selection?: string;
     language?: ReplyLanguage;
     readOnly?: boolean;
+    thread?: string;
+    preview?: boolean;
+    voice?: boolean;
   }): Promise<AiRequest> {
     const label = input.label.trim().slice(0, 120);
     const instruction = input.instruction.trim().slice(0, 20_000);
@@ -151,6 +198,9 @@ export class AiActivity {
       selection: input.selection?.slice(0, 20_000) || undefined,
       language: input.language,
       ...(input.readOnly ? { readOnly: true } : {}),
+      ...(input.thread && /^[\w-]{1,64}$/.test(input.thread) ? { thread: input.thread } : {}),
+      ...(input.preview ? { preview: true, proposals: [], memoryProposals: [] } : {}),
+      ...(input.voice ? { voice: true } : {}),
       status: "pending",
       changes: [],
     };
@@ -207,6 +257,111 @@ export class AiActivity {
     req.completedAt = Date.now();
     req.reply = reply.slice(0, 50_000);
     return this.save(req);
+  }
+
+  /** Aynı konuşmanın bu istekten önceki tamamlanmış turları (eskiden yeniye), en fazla `limit` tur. */
+  async threadHistory(thread: string, beforeId: string, limit = 12): Promise<{ instruction: string; reply: string }[]> {
+    const all = await this.listRequests(200);
+    const me = all.find((r) => r.id === beforeId);
+    // Aynı milisaniyede açılmış önceki tur da geçmişe girer (<=); şimdiki istek kimliğiyle ayrılır.
+    return all
+      .filter((r) => r.thread === thread && r.id !== beforeId && r.status === "done" && r.reply && (!me || r.createdAt <= me.createdAt))
+      .sort((a, b) => a.createdAt - b.createdAt)
+      .slice(-limit)
+      .map((r) => ({ instruction: r.instruction, reply: r.reply! }));
+  }
+
+  /** Önizleme önerisi ekler (yalnızca önizleme modundaki isteklere). */
+  async addProposal(requestId: string, p: Omit<AiProposal, "id" | "status">): Promise<AiProposal> {
+    const req = await this.getRequest(requestId);
+    if (!req.preview) throw new NodeError("invalid", "ai_read_only");
+    // Aynı nota aynı turda yapılan ikinci düzenleme ayrı öneri olmaz: önceki önerinin sonucu güncellenir.
+    const same = p.nodeId && p.kind !== "create" ? req.proposals?.find((x) => x.status === "pending" && x.nodeId === p.nodeId && x.kind !== "create") : undefined;
+    if (same) {
+      same.after = p.after.slice(0, PROPOSAL_TEXT_MAX);
+      if (p.newTitle !== undefined) same.newTitle = p.newTitle;
+      if (same.kind !== p.kind) same.kind = "update";
+      await this.save(req);
+      return same;
+    }
+    const proposal: AiProposal = { ...p, before: p.before.slice(0, PROPOSAL_TEXT_MAX), after: p.after.slice(0, PROPOSAL_TEXT_MAX), id: randomUUID().slice(0, 12), status: "pending" };
+    req.proposals = [...(req.proposals ?? []), proposal];
+    await this.save(req);
+    return proposal;
+  }
+
+  async addMemoryProposal(requestId: string, text: string, category: string): Promise<AiMemoryProposal> {
+    const req = await this.getRequest(requestId);
+    const m: AiMemoryProposal = { id: randomUUID().slice(0, 12), text: text.replace(/\s+/g, " ").trim().slice(0, 500), category, status: "pending" };
+    if (!m.text) throw new NodeError("invalid", "memory_empty");
+    req.memoryProposals = [...(req.memoryProposals ?? []), m];
+    await this.save(req);
+    return m;
+  }
+
+  async resolveMemoryProposal(requestId: string, proposalId: string, status: "saved" | "dismissed"): Promise<AiMemoryProposal> {
+    const req = await this.getRequest(requestId);
+    const m = req.memoryProposals?.find((x) => x.id === proposalId);
+    if (!m) throw new NodeError("not_found", "proposal_not_found");
+    m.status = status;
+    await this.save(req);
+    return m;
+  }
+
+  /**
+   * Öneriyi uygular: not öneriden sonra değiştiyse ("stale") uygulanmaz. Değişiklik geri alınabilir kopyayla yapılır
+   * ve isteğe bağlanır (Nularche AI penceresindeki "Geri al" bu isteğin bütün uygulanan önerilerini geri alır).
+   */
+  async applyProposal(store: NodeStore, requestId: string, proposalId: string): Promise<{ proposal: AiProposal; nodeId?: string }> {
+    const req = await this.getRequest(requestId);
+    const p = req.proposals?.find((x) => x.id === proposalId);
+    if (!p) throw new NodeError("not_found", "proposal_not_found");
+    if (p.status !== "pending") return { proposal: p, nodeId: p.nodeId };
+    let nodeId = p.nodeId;
+    if (p.kind === "create") {
+      const parent = p.parentNodeId === "shadow" || p.parentNodeId === undefined ? SHADOW_TARGET : p.parentNodeId;
+      const created = await store.create({ title: p.title, body: p.after, parentNodeId: parent });
+      nodeId = created.id;
+      p.nodeId = created.id;
+    } else {
+      const current = await store.read(p.nodeId!);
+      if (p.baseRevision && current.revision !== p.baseRevision) {
+        p.status = "stale";
+        p.resolvedAt = Date.now();
+        await this.save(req);
+        throw new NodeError("conflict", "proposal_stale", { title: current.title });
+      }
+      await this.editWithSnapshot(store, p.nodeId!, () => store.update(p.nodeId!, { body: p.after, title: p.newTitle, baseRevision: current.revision }), requestId);
+    }
+    // editWithSnapshot isteği yeniden yazdı: güncel kaydın üzerine öneri durumunu işle.
+    const fresh = await this.getRequest(requestId);
+    const fp = fresh.proposals?.find((x) => x.id === proposalId);
+    if (fp) {
+      fp.status = "applied";
+      fp.resolvedAt = Date.now();
+      if (nodeId) fp.nodeId = nodeId;
+      await this.save(fresh);
+      return { proposal: fp, nodeId };
+    }
+    return { proposal: p, nodeId };
+  }
+
+  /** Bu isteğin bekleyen önerisi (notun önerilen hâli; ajan aynı notu yeniden okurken kendi önerisini görsün). */
+  async pendingProposal(requestId: string, nodeId: string): Promise<AiProposal | null> {
+    const req = await this.getRequest(requestId);
+    return req.proposals?.find((x) => x.status === "pending" && x.nodeId === nodeId && x.kind !== "create") ?? null;
+  }
+
+  async discardProposal(requestId: string, proposalId: string): Promise<AiProposal> {
+    const req = await this.getRequest(requestId);
+    const p = req.proposals?.find((x) => x.id === proposalId);
+    if (!p) throw new NodeError("not_found", "proposal_not_found");
+    if (p.status === "pending") {
+      p.status = "discarded";
+      p.resolvedAt = Date.now();
+      await this.save(req);
+    }
+    return p;
   }
 
   /**
