@@ -181,6 +181,13 @@ export interface DesktopBridge {
   voiceStop?(): Promise<void> | void;
   transcribeVoice?(data: string, mime: string, language: string): Promise<{ ok: boolean; text?: string; error?: string; quota?: boolean }>;
   onVoiceEvent?(cb: (ev: VoiceEvent) => void): () => void;
+  /** Mnemon (yalnızca masaüstü): zamanlayıcıya değişikliği bildirir; Apple Anımsatıcılar eşitlemesi (macOS). */
+  remindersChanged?(): void;
+  remindersAppleStatus?(): Promise<{ available: boolean; enabled?: boolean; lastSync?: number; lastError?: string | null }>;
+  remindersAppleSet?(enabled: boolean): Promise<{ ok: boolean; error?: string; denied?: boolean; at?: number }>;
+  remindersAppleSync?(): Promise<{ ok: boolean; error?: string; denied?: boolean; at?: number }>;
+  onReminderOpen?(cb: (id: string) => void): () => void;
+  onRemindersSynced?(cb: () => void): () => void;
   /** AI uygulamasını yeniden başlatır (Claude Desktop: kapat + aç; diğerleri: aç). */
   aiRestart(launcher: LauncherId): Promise<{ ok: boolean; error?: string }>;
   aiOpen(launcher: LauncherId, prompt: string | null): Promise<{ opened: boolean; message?: string }>;

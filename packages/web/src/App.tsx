@@ -1,7 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
-import { AskHost, askText } from "./ask.tsx";
+import { startWebReminderAlerts } from "./reminders/web-alerts.ts";
+import { ReminderHost } from "./reminders/ReminderDialog.tsx";
+import { openReminder, remindersChanged } from "./reminders/reminders-state.ts";
+import { AskHost, askText, ChoiceHost } from "./ask.tsx";
 import { api, SHADOW, type NodeMeta, type ParentTarget, errorMessage } from "./api.ts";
-import { desktop } from "./desktop.ts";
+import { desktop, webSession } from "./desktop.ts";
 import { NodeView } from "./NodeView.tsx";
 import { SearchDialog } from "./SearchDialog.tsx";
 import { Settings } from "./Settings.tsx";
@@ -146,6 +149,8 @@ export function App() {
   const [nodes, setNodes] = useState<NodeMeta[]>([]);
   const [trashCount, setTrashCount] = useState(0);
   const [route, setRoute] = useState<Route>(parseHash);
+  const routeRef = useRef(route);
+  routeRef.current = route;
   const [originName, setOriginName] = useState("");
   const [changeTick, setChangeTick] = useState(0);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -318,6 +323,22 @@ export function App() {
     };
   }, [refresh, navigate]);
 
+  // Mnemon: masaüstünde bildirime tıklanınca hatırlatıcı açılır ve Apple eşitlemesinden sonra liste yenilenir; web
+  // sürümünde zamanlayıcı bu sekmede çalışır.
+  useEffect(() => {
+    if (desktop?.onReminderOpen) {
+      const offs = [
+        desktop.onReminderOpen((id) => void api.reminders().then((list) => {
+          const r = list.find((x) => x.id === id);
+          if (r) openReminder({ reminder: r });
+        }, () => undefined)),
+        desktop.onRemindersSynced?.(() => remindersChanged()) ?? (() => undefined),
+      ];
+      return () => offs.forEach((off) => off());
+    }
+    if (webSession) return startWebReminderAlerts(showToast);
+  }, [showToast]);
+
   // Origin dışarıdan (ör. Claude MCP ile) değişince listeyi ve açık görünümü yenile.
   useEffect(() => {
     const es = new EventSource("/api/events");
@@ -328,6 +349,7 @@ export function App() {
     });
     es.addEventListener("ai", () => setAiTick((t) => t + 1));
     es.addEventListener("comments", () => commentsChanged());
+    es.addEventListener("reminders", () => remindersChanged());
     return () => es.close();
   }, [refresh]);
 
@@ -558,6 +580,7 @@ export function App() {
   useEffect(() => {
     const offs = [
       registerCommand("note.new", () => void create(SHADOW)),
+      registerCommand("reminder.new", () => openReminder(routeRef.current.kind === "node" ? { nodeId: routeRef.current.id } : {})),
       registerCommand("view.focus", () => toggleFocus()),
       registerCommand("view.allNotes", () => navigate({ kind: "notes" })),
       registerCommand("view.recent", () => navigate({ kind: "recent" })),
@@ -751,6 +774,7 @@ export function App() {
         </main>
         {toast && <div className="toast">{toast}</div>}
         <AskHost />
+        <ChoiceHost />
       </div>
     );
   }
@@ -989,6 +1013,8 @@ export function App() {
         />
       )}
       <AskHost />
+      <ChoiceHost />
+      <ReminderHost nodes={nodes} onToast={showToast} />
       <PagePreview nodes={nodes} />
       {workspacePick && (
         <Picker

@@ -128,8 +128,10 @@ export interface AiRequest {
 /** Nularche AI'nın önizleme önerisi (core/src/ai-activity.ts ile aynı sözleşme). */
 export interface AiProposal {
   id: string;
-  kind: "update" | "append" | "rearrange" | "create";
+  kind: "update" | "append" | "rearrange" | "create" | "reminder";
   nodeId?: string;
+  /** Hatırlatıcı önerisi (kind "reminder"). */
+  reminder?: { title: string; notes?: string; due: number | null; allDay?: boolean; repeat?: string; nodeId?: string };
   title: string;
   newTitle?: string;
   parentNodeId?: string | null;
@@ -144,6 +146,20 @@ export interface AiMemoryProposal {
   text: string;
   category: string;
   status: "pending" | "saved" | "dismissed";
+}
+
+/** Mnemon hatırlatıcısı (core/src/reminders.ts). */
+export type { Reminder, ReminderRepeat } from "../../core/src/reminder-time.ts";
+import type { Reminder, ReminderRepeat } from "../../core/src/reminder-time.ts";
+
+export interface ReminderDraft {
+  title?: string;
+  notes?: string | null;
+  due?: number | null;
+  allDay?: boolean;
+  repeat?: ReminderRepeat | null;
+  nodeId?: string | null;
+  done?: boolean;
 }
 
 /** Hypomnema kaydı (core/src/ai-memory.ts). */
@@ -379,10 +395,18 @@ const rawApi = {
     thread?: string;
     preview?: boolean;
     voice?: boolean;
+    /** YouTube videosu: Gemini videoyu izler (core/src/ai-activity.ts). */
+    video?: string;
   }) => request<AiRequest>("POST", "/api/ai/requests", input),
   aiApply: (id: string, proposal: string) => request<{ proposal: AiProposal; nodeId?: string }>("POST", `/api/ai/requests/${enc(id)}/apply`, { proposal }),
   aiDiscard: (id: string, proposal: string) => request<AiProposal>("POST", `/api/ai/requests/${enc(id)}/discard`, { proposal }),
   aiMemoryAnswer: (id: string, proposal: string, action: "save" | "dismiss") => request<AiMemoryProposal>("POST", `/api/ai/requests/${enc(id)}/memory`, { proposal, action }),
+  reminders: () => request<{ reminders: Reminder[] }>("GET", "/api/reminders").then((r) => r.reminders),
+  reminderAdd: (draft: ReminderDraft) => request<Reminder>("POST", "/api/reminders", draft),
+  reminderUpdate: (id: string, patch: ReminderDraft) => request<Reminder>("PUT", `/api/reminders/${enc(id)}`, patch),
+  reminderRemove: (id: string) => request<{ deleted: string }>("DELETE", `/api/reminders/${enc(id)}`),
+  /** Web sürümü: zamanı gelenler (bu cihazda bildirildi olarak işaretlenir) ve sonrakine kalan süre. */
+  reminderCheck: () => request<{ due: Reminder[]; next: number | null }>("POST", "/api/reminders/check", {}),
   memory: () => request<{ entries: MemoryEntry[]; location: "synced" | "local" }>("GET", "/api/ai/memory"),
   memoryAdd: (text: string, category: string) => request<MemoryEntry>("POST", "/api/ai/memory", { text, category }),
   memoryUpdate: (id: string, patch: { text?: string; category?: string }) => request<MemoryEntry>("PUT", `/api/ai/memory/${enc(id)}`, patch),

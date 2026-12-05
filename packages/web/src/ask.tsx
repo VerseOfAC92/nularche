@@ -1,5 +1,6 @@
-// Uygulama içi metin sorma penceresi. Electron `window.prompt()` desteklemediği için (her zaman boş döner) metin
-// isteyen her yer bunu kullanır. `AskHost` App içinde bir kez çizilir; `askText` sonucu bir Promise ile döndürür.
+// Uygulama içi metin sorma ve seçim pencereleri. Electron `window.prompt()` desteklemediği için (her zaman boş döner)
+// metin isteyen her yer bunu kullanır. `AskHost` App içinde bir kez çizilir; `askText` ve `askChoice` sonucu bir Promise
+// ile döndürür.
 
 import { useEffect, useState } from "react";
 import { t } from "./i18n/index.ts";
@@ -12,6 +13,66 @@ interface AskRequest {
 }
 
 let show: ((r: AskRequest) => void) | null = null;
+
+export interface ChoiceOption<T extends string> {
+  value: T;
+  label: string;
+}
+
+interface ChoiceRequest {
+  title: string;
+  options: ChoiceOption<string>[];
+  remember?: string;
+  resolve: (v: { value: string; remember: boolean } | null) => void;
+}
+
+let showChoice: ((r: ChoiceRequest) => void) | null = null;
+
+/** Birkaç seçenekten birini sordurur; `remember` verilirse "hep böyle yap" kutusu çıkar. Vazgeçilirse null. */
+export function askChoice<T extends string>(title: string, options: ChoiceOption<T>[], remember?: string): Promise<{ value: T; remember: boolean } | null> {
+  return new Promise((resolve) => {
+    if (!showChoice) return resolve(options[0] ? { value: options[0].value, remember: false } : null);
+    showChoice({ title, options, remember, resolve: resolve as ChoiceRequest["resolve"] });
+  });
+}
+
+export function ChoiceHost() {
+  const [req, setReq] = useState<ChoiceRequest | null>(null);
+  const [remember, setRemember] = useState(false);
+  useEffect(() => {
+    showChoice = (r) => {
+      setReq((cur) => (cur?.resolve(null), r));
+      setRemember(false);
+    };
+    return () => {
+      showChoice = null;
+    };
+  }, []);
+  if (!req) return null;
+  const done = (value: string | null) => {
+    req.resolve(value === null ? null : { value, remember });
+    setReq(null);
+  };
+  return (
+    <div className="overlay" onMouseDown={() => done(null)}>
+      <div className="dialog small-dialog choice-dialog" role="dialog" aria-label={req.title} onMouseDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === "Escape" && done(null)}>
+        <h3>{req.title}</h3>
+        <div className="choice-list">
+          {req.options.map((o, i) => (
+            <button key={o.value} className={i === 0 ? "primary" : "secondary"} autoFocus={i === 0} onClick={() => done(o.value)}>
+              {o.label}
+            </button>
+          ))}
+        </div>
+        {req.remember && (
+          <label className="check">
+            <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} /> {req.remember}
+          </label>
+        )}
+      </div>
+    </div>
+  );
+}
 
 /** Kullanıcıdan tek satır metin ister; vazgeçilirse null. */
 export function askText(message: string, value = "", placeholder?: string): Promise<string | null> {

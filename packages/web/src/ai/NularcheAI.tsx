@@ -4,6 +4,7 @@
 // isterse sorar (Hypomnema). Claude/ChatGPT bağlantılarında istek resmi uygulamaya iletilir ve "nularche" MCP
 // araçlarıyla yapılır; ilerleme, cevap ve geri alma yine burada görünür.
 
+import { reminderEdited } from "../reminders/reminders-state.ts";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { usePref } from "../prefs.ts";
 import { api, type AiProposal, type AiRequest, errorMessage, SHADOW } from "../api.ts";
@@ -74,14 +75,14 @@ export function conversationMarkdown(turns: AiRequest[], names: { you: string; a
 
 function ProposalCard({ p, onApply, onDiscard, onOpenNode }: { p: AiProposal; onApply: () => void; onDiscard: () => void; onOpenNode: (id: string) => void }) {
   const [open, setOpen] = useState(p.status === "pending");
-  const label = p.kind === "create" ? t("nai.pCreate", { title: p.title }) : t("nai.pEdit", { title: p.newTitle ? `${p.title} → ${p.newTitle}` : p.title });
+  const label = p.kind === "reminder" ? t("rem.proposal") : p.kind === "create" ? t("nai.pCreate", { title: p.title }) : t("nai.pEdit", { title: p.newTitle ? `${p.title} → ${p.newTitle}` : p.title });
   return (
     <div className={`nai-proposal ${p.status}`} data-testid="nai-proposal">
       <button className="nai-proposal-head" onClick={() => setOpen(!open)}>
-        <Icon name={p.kind === "create" ? "plus" : "pencil"} size={14} /> <span className="grow">{label}</span>
+        <Icon name={p.kind === "reminder" ? "alarm" : p.kind === "create" ? "plus" : "pencil"} size={14} /> <span className="grow">{label}</span>
         <span className="muted small">{t(`nai.pStatus.${p.status}` as "nai.pStatus.pending")}</span>
       </button>
-      {open && <DiffView before={p.before} after={p.after} />}
+      {open && (p.kind === "reminder" ? <p className="nai-reminder-summary">⏰ {p.after}</p> : <DiffView before={p.before} after={p.after} />)}
       {p.status === "pending" && (
         <div className="row nai-proposal-actions">
           <button className="primary" onClick={onApply} data-testid="nai-apply">
@@ -92,7 +93,7 @@ function ProposalCard({ p, onApply, onDiscard, onOpenNode }: { p: AiProposal; on
           </button>
         </div>
       )}
-      {p.status === "applied" && p.nodeId && (
+      {p.status === "applied" && p.nodeId && p.kind !== "reminder" && (
         <button className="nai-chip" onClick={() => onOpenNode(p.nodeId!)}>
           <Icon name="file" size={13} /> {p.newTitle ?? p.title}
         </button>
@@ -157,6 +158,8 @@ export function NularcheAI({
   }, [requests.length, open]);
 
   const autoOn = !!(auto?.enabled && auto.hasKey);
+  const autoOnRef = useRef(autoOn);
+  autoOnRef.current = autoOn;
   const provider = autoOn ? "gemini" : (status?.provider ?? null);
   const ai = autoOn ? "Gemini" : provider ? PROVIDER_LABEL[provider] : "AI";
   const connected = autoOn || !!(status && provider && isProviderConnected(status, provider));
@@ -255,6 +258,20 @@ export function NularcheAI({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [voiceKey]);
+  // Videodaki ✨ düğmesi: Nularche AI videoyu izleyip açık nota zaman damgalı notlar önerir (önizleme olarak).
+  const sendRef = useRef<typeof send | null>(null);
+  useEffect(() => {
+    const onVideo = (e: Event) => {
+      const url = (e as CustomEvent<{ url?: string }>).detail?.url;
+      if (!url) return;
+      if (!autoOnRef.current) return onToast(t("vid.aiNeedsAuto"));
+      onOpenChange(true);
+      void sendRef.current?.("🎬 YouTube", t("vid.aiPrompt"), url);
+    };
+    window.addEventListener("nularche:video-notes", onVideo);
+    return () => window.removeEventListener("nularche:video-notes", onVideo);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const stop = () => voiceRef.current?.stop();
     window.addEventListener("nularche:voice-stop", stop);
@@ -354,6 +371,10 @@ export function NularcheAI({
     try {
       const res = await api.aiApply(r.id, p.id);
       setRequests((await api.aiState()).requests);
+      if (p.kind === "reminder") {
+        reminderEdited();
+        return onToast(t("rem.created", { title: p.title }));
+      }
       onToast(t("nai.applied", { title: res.proposal.newTitle ?? res.proposal.title }));
     } catch (e) {
       setRequests((await api.aiState()).requests);
@@ -377,7 +398,8 @@ export function NularcheAI({
   }
   const selection = useSelection && context.selection?.trim() ? context.selection.trim() : undefined;
 
-  async function send(label: string, instruction: string) {
+  sendRef.current = send;
+  async function send(label: string, instruction: string, video?: string) {
     if (!instruction.trim() || sending) return;
     setSending(true);
     try {
@@ -392,6 +414,7 @@ export function NularcheAI({
         language: getLang(),
         readOnly: replyOnly || undefined,
         ...(autoOn ? { thread, preview: !replyOnly || undefined } : {}),
+        ...(video ? { video } : {}),
       });
       setRequests((r) => [req, ...r]);
       setText("");

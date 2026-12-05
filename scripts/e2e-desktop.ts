@@ -125,6 +125,7 @@ const app = await electron.launch({
 const page = await app.firstWindow();
 app.process().stderr?.on("data", (d) => process.env.E2E_VERBOSE && process.stderr.write(d));
 page.on("console", (m) => process.env.E2E_VERBOSE && m.type() === "error" && console.error("[sayfa]", m.text()));
+page.on("pageerror", (e) => console.error("[sayfa hatası]", e.message, e.stack?.split("\n").slice(0, 4).join(" | ")));
 const shot = async (name: string) => shots && (await page.screenshot({ path: path.join(shots, `${name}.png`) }));
 
 try {
@@ -273,6 +274,65 @@ try {
   await page.mouse.up();
   await page.locator(".nai-panel .icon-btn").last().click();
   await page.locator(".nai-panel").waitFor({ state: "detached" });
+
+  // YouTube: oynatıcı YouTube'un istediği yönlendiren bilgisini (yalnızca köken) alır (yoksa Hata 153); genişlik,
+  // yaslama ve Scholion notun Markdown'ına yazılır; yapıştırılan bağlantı için seçim sorulur.
+  const backTo = await page.evaluate(() => location.hash);
+  const VID = "https://www.youtube.com/watch?v=aqz-KE-bpKQ";
+  const vidNote = await page.evaluate(async (body) => (await (await fetch("/api/nodes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Video notu", parentNodeId: null, body }) })).json()).id as string, `Giriş\n\n@[youtube](${VID}){width=50 align=left}\n\nYanına not.\n`);
+  await page.evaluate((id) => (location.hash = id), vidNote);
+  const frame = page.locator(".nl-video-node.w50.left iframe");
+  await frame.waitFor({ timeout: 10_000 });
+  assert.equal(await frame.getAttribute("referrerpolicy"), "strict-origin-when-cross-origin");
+  assert.match((await frame.getAttribute("src")) ?? "", /^https:\/\/www\.youtube-nocookie\.com\/embed\/aqz-KE-bpKQ\?enablejsapi=1&origin=http/);
+  const bodyOf = (id: string) => page.evaluate(async (i) => (await (await fetch(`/api/nodes/${i}`)).json()).body as string, id);
+  await page.locator(".nl-video").hover();
+  await page.locator(".nl-video-tools button", { hasText: "75%" }).click();
+  await page.waitForFunction(async (i) => ((await (await fetch(`/api/nodes/${i}`)).json()).body as string).includes("{width=75 align=left}"), vidNote, { timeout: 5000 });
+  await page.locator(".nl-video").hover();
+  await page.locator(".nl-video-tools button[title^='Scholion']").click();
+  await page.locator(".page.has-video-side .nl-video-side iframe").waitFor({ timeout: 5000 });
+  await page.waitForFunction(async (i) => ((await (await fetch(`/api/nodes/${i}`)).json()).body as string).includes("mode=note"), vidNote, { timeout: 5000 });
+  await shot("16b-scholion");
+  // Yapıştırma: tek başına YouTube bağlantısı → seçim penceresi → bağlantı olarak bırak.
+  await page.locator(".editor .ProseMirror p", { hasText: "Yanına not." }).click();
+  await page.keyboard.press("End");
+  await page.evaluate((url) => {
+    const dt = new DataTransfer();
+    dt.setData("text/plain", url);
+    document.querySelector(".editor .ProseMirror")!.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+  }, "https://youtu.be/aqz-KE-bpKQ");
+  await page.locator(".choice-dialog").waitFor({ timeout: 5000 });
+  await page.locator(".choice-dialog button", { hasText: "Bağlantı olarak bırak" }).click();
+  await page.waitForFunction(async (i) => ((await (await fetch(`/api/nodes/${i}`)).json()).body as string).includes("](https://youtu.be/aqz-KE-bpKQ)"), vidNote, { timeout: 5000 });
+  assert.equal((await bodyOf(vidNote)).match(/@\[youtube\]/g)?.length, 1, "bağlantı olarak bırakılınca gömülmedi");
+
+  // Mnemon: Takvim'deki panelden hatırlatıcı oluşturulur, takvimde görünür, tamamlanır; zamanı geçmiş hatırlatıcıyı
+  // ana süreçteki zamanlayıcı bildirir ve bu cihazda bildirildi olarak işaretler.
+  await page.evaluate(() => (location.hash = "calendar"));
+  await page.getByTestId("reminders-panel").waitFor({ timeout: 10_000 });
+  await page.getByTestId("rem-new").click();
+  await page.getByTestId("rem-title").fill("Raporu gönder");
+  await page.getByTestId("rem-save").click();
+  await page.getByTestId("reminders-panel").getByText("Raporu gönder").waitFor({ timeout: 5000 });
+  await page.locator(".cal-chip", { hasText: "Raporu gönder" }).first().waitFor({ timeout: 5000 });
+  const remFile = JSON.parse(await readFile(path.join(origin, ".nularche", "reminders.json"), "utf8"));
+  assert.equal(remFile.reminders[0].title, "Raporu gönder");
+  await shot("16c-mnemon");
+  await page.getByTestId("reminders-panel").locator(".rem-row", { hasText: "Raporu gönder" }).locator(".rem-check").click();
+  await page.getByTestId("reminders-panel").getByText(/Tamamlananlar \(1\)/).waitFor({ timeout: 5000 });
+  const past = await page.evaluate(async () => (await (await fetch("/api/reminders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Geçmiş hatırlatıcı", due: Date.now() - 60_000 }) })).json()).id as string);
+  await page.evaluate(() => (window as unknown as { nularche: { remindersChanged(): void } }).nularche.remindersChanged());
+  const alertsFile = path.join(origin, ".nularche", "reminder-alerts.json");
+  const deadline = Date.now() + 10_000;
+  let alerted = false;
+  while (!alerted && Date.now() < deadline) {
+    alerted = await readFile(alertsFile, "utf8").then((t) => past in JSON.parse(t)).catch(() => false);
+    if (!alerted) await page.waitForTimeout(300);
+  }
+  assert.ok(alerted, "zamanı geçen hatırlatıcı ana süreçte bildirilmedi");
+  await page.evaluate((h) => (location.hash = h), backTo);
+  await page.locator(".editor .ProseMirror").first().waitFor({ timeout: 10_000 });
 
   // Dil: Ayarlar → English; arayüz, kayıtlı ayar ve yapay zekâ cevap dili İngilizceye geçer.
   await page.locator(".sidebar-foot .side-btn").last().click();

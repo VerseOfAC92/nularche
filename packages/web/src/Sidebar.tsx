@@ -19,6 +19,7 @@ import { peekEnter, peekLeave, usePeek } from "./sidebarPeek.ts";
 import { Icon } from "./ui/Icon.tsx";
 import { nodeIconName } from "./ui/node-icon.ts";
 import { addContextItems } from "./contextMenu.ts";
+import { openReminder } from "./reminders/reminders-state.ts";
 import { desktop, webSession } from "./desktop.ts";
 
 const DRAG_TYPE = "application/x-nularche-node";
@@ -214,6 +215,7 @@ export function Sidebar(props: SidebarProps) {
               { label: t("db.open"), run: () => props.onNavigate({ kind: "node", id: n.id }) },
               ...(desktop?.openWindow ? [{ label: t("cmd.openWindow"), run: () => void desktop!.openWindow!(n.id) }] : []),
               { label: t("sidebar.addChild"), run: () => (setExpanded((s) => new Set(s).add(n.id)), void props.onCreate(n.id)) },
+              ...(n.locked || n.sealed ? [] : [{ label: t("rem.menu"), run: () => openReminder({ nodeId: n.id, nodeTitle: n.title }) }]),
               ...(isArche(n)
                 ? [
                     {
@@ -425,7 +427,7 @@ export function Sidebar(props: SidebarProps) {
         <Icon name="template" /> {t("tpl.title")}
       </button>
       <div className="rel">
-        <button data-menu-trigger className={`side-btn ${projectMenu ? "active" : ""}`} onClick={(e) => setProjectMenu(projectMenu ? null : e.currentTarget.getBoundingClientRect())} title={t("ws.newProjectHint")}>
+        <button data-menu-trigger className={`side-btn ${projectMenu ? "active" : ""}`} onClick={(e) => setProjectMenu(projectMenu ? null : besideSidebar(e.currentTarget, asideRef.current))} title={t("ws.newProjectHint")}>
           <Icon name="sparkles" /> {t("ws.newProject")} <span className="side-caret"><Icon name="chevron-right" size={13} /></span>
         </button>
         {projectMenu && <NewProjectMenu anchor={projectMenu} onClose={() => setProjectMenu(null)} onMouseEnter={hidden ? peekEnter : undefined} onMouseLeave={hidden ? peekLeave : undefined} />}
@@ -617,4 +619,14 @@ function ArchipelagoMenu(p: {
     </div>,
     document.body,
   );
+}
+
+/**
+ * Kenar çubuğundaki bir düğmenin menüsü için konum: düğmenin hizasında ama kenar çubuğunun dış kenarından başlar
+ * (çok not olduğunda beliren kaydırma çubuğu düğmeyi daraltsa da menü kenar çubuğunun üstüne binmez).
+ */
+function besideSidebar(button: HTMLElement, aside: HTMLElement | null): DOMRect {
+  const b = button.getBoundingClientRect();
+  const right = aside ? Math.max(b.right, aside.getBoundingClientRect().right - 6) : b.right;
+  return new DOMRect(b.x, b.y, right - b.x, b.height);
 }

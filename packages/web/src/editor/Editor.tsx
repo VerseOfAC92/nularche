@@ -1,6 +1,12 @@
 // Stream modu editörü: bir Node'un Shard'larını (blokları) Notion benzeri dikey akışta düzenler.
 // Dosyadaki Markdown ↔ editör dönüşümü yalnızca burada, yükleme ve kaydetme sınırında yapılır.
 
+import { seekFromLink } from "./video/VideoNode.tsx";
+import { pageOf } from "./video/yt-player.ts";
+import { youtubeId } from "../../../core/src/video-embed.ts";
+import { askChoice } from "../ask.tsx";
+import { openReminder } from "../reminders/reminders-state.ts";
+import { getPref, setPref } from "../prefs.ts";
 import { citationState, reloadCitations, searchLibrary, shortAuthor } from "../citations.ts";
 import { anchorAtCursor, scrollToAnchor, setPendingAnchor, takePendingAnchor } from "./block-refs.ts";
 import { guessLang, readability, type Readability } from "../../../core/src/readability.ts";
@@ -51,6 +57,8 @@ interface CommandContext {
   createProject: (kind: ProjectKind) => Promise<NodeMeta | null>;
   record: () => void;
   draw: () => void;
+  /** Bu nota bağlı bir Mnemon hatırlatıcısı kurar. */
+  remind: () => void;
 }
 
 export type ProjectKind = "manuscript" | "outline" | "cards" | "wiki" | "whiteboard";
@@ -295,8 +303,18 @@ const commands = (): Command[] => [
     keywords: "youtube video embed gom",
     run: async (e) => {
       const src = await askText(t("ed.youtubePrompt"));
-      if (src) e.chain().focus().setYoutubeVideo({ src }).run();
+      if (!src) return;
+      if (!youtubeId(src)) return alert(t("vid.notYoutube"));
+      e.chain().focus().setYoutubeVideo({ src }).run();
     },
+  },
+  {
+    group: t("ed.g.media"),
+    label: t("rem.slash"),
+    hint: t("rem.slashHint"),
+    icon: "⏰",
+    keywords: "hatirlat hatırlat hatirlatici remind reminder alarm mnemon",
+    run: (_e, ctx) => ctx.remind(),
   },
   {
     group: t("ed.g.basic"),
@@ -423,6 +441,7 @@ export function Editor(props: EditorProps) {
     createDatabase: (title) => propsRef.current.onCreateDatabase(title),
     createProject: (kind) => propsRef.current.onCreateProject?.(kind) ?? Promise.resolve(null),
     record: () => setRecording(true),
+    remind: () => openReminder(propsRef.current.currentId ? { nodeId: propsRef.current.currentId } : {}),
     draw: () => {
       void new Promise<string | null>((resolve) => setDrawing({ src: null, resolve })).then((path) => {
         if (path) editorRef.current?.chain().focus().insertDrawing(fileUrl(path)).run();
@@ -530,6 +549,8 @@ export function Editor(props: EditorProps) {
         const a = (event.target as HTMLElement).closest("a");
         if (!a) return false;
         const href = a.getAttribute("href") ?? "";
+        // Zaman damgası: aynı sayfadaki videoyu o ana sarar (video yoksa ⌘/Ctrl-tıkla YouTube'da açılır).
+        if (!modPressed(event) && seekFromLink(href, pageOf(_view.dom))) return true;
         const target = vaultPathFromUrl(href);
         // Sayfa bağlantıları tek tıkla açılır; dış bağlantılar ve ekler ⌘/Ctrl-tıkla (düz tık imleci yerleştirir).
         if (target?.toLowerCase().endsWith(".md")) {
@@ -550,6 +571,12 @@ export function Editor(props: EditorProps) {
       },
       handlePaste: (_view, event) => {
         const files = [...(event.clipboardData?.files ?? [])];
+        // Tek başına bir YouTube bağlantısı: göm, Scholion olarak aç ya da bağlantı olarak bırak.
+        const text = event.clipboardData?.getData("text/plain").trim() ?? "";
+        if (!files.length && editorRef.current && /^\S+$/.test(text) && youtubeId(text)) {
+          void pasteYoutube(editorRef.current, text);
+          return true;
+        }
         if (!files.length || !editorRef.current) return false;
         void ctxRef.current.insertFiles(editorRef.current, files);
         return true;
@@ -967,4 +994,27 @@ function FormatBar({ editor, onLink }: { editor: TiptapEditor; onLink: () => voi
       </button>
     </div>
   );
+}
+
+/** YouTube bağlantısı yapıştırınca ne yapılacağı (Ayarlar → Yazma'daki tercih ya da sorulan seçim). */
+async function pasteYoutube(editor: TiptapEditor, url: string): Promise<void> {
+  type Choice = "embed" | "note" | "link";
+  const pref = getPref<Choice | "ask">("videoPaste", "ask");
+  let choice: Choice | null = pref === "ask" ? null : pref;
+  if (!choice) {
+    const res = await askChoice<Choice>(
+      t("vid.pasteTitle"),
+      [
+        { value: "embed", label: t("vid.pasteEmbed") },
+        { value: "note", label: t("vid.pasteNote") },
+        { value: "link", label: t("vid.pasteLink") },
+      ],
+      t("vid.pasteRemember"),
+    );
+    if (!res) return;
+    choice = res.value;
+    if (res.remember) setPref("videoPaste", choice);
+  }
+  if (choice === "link") editor.chain().focus().insertContent([{ type: "text", text: url, marks: [{ type: "link", attrs: { href: url } }] }, { type: "text", text: " " }]).run();
+  else editor.chain().focus().setYoutubeVideo({ src: url, note: choice === "note" }).run();
 }

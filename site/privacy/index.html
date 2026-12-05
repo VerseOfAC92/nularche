@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy · Nularche</title>
-<meta name="description" content="How Nularche handles your data, including Google Drive and Google Calendar. Last updated: 29 November 2026 (voice, AI memory and semantic search).">
+<meta name="description" content="How Nularche handles your data, including Google Drive and Google Calendar. Last updated: 5 December 2026 (YouTube videos and reminders).">
 <link rel="icon" href="/assets/logo.png">
 <link rel="stylesheet" href="/assets/site.css?v=a5785b5bd8">
 </head>
@@ -12,7 +12,7 @@
 <header class="bar"><a class="brand" href="/"><img src="/assets/logo.png" alt="" width="32" height="32"> Nularche</a><nav><a href="/">Home</a><a href="https://github.com/VerseOfAC92/nularche/releases/latest">Download</a></nav></header>
 <main class="prose">
 <h1>Nularche Privacy Policy</h1>
-<p><em>Last updated: 29 November 2026 (voice, AI memory and semantic search)</em></p>
+<p><em>Last updated: 5 December 2026 (YouTube videos and reminders)</em></p>
 <p>Nularche is a free, open-source notes app that runs on your own computer. It is made by VerseOfAC
 (<a href="mailto:verseofac@gmail.com">verseofac@gmail.com</a>). This policy explains what happens to your data when you use Nularche, including
 when you connect Google Drive or Google Calendar.</p>
@@ -89,7 +89,13 @@ ask Eidolon to read it aloud.</li>
 <h2>Other connections</h2>
 <ul>
 <li>Nularche checks GitHub for new versions of the app. This request contains no personal data.</li>
-<li>YouTube videos you embed in a note are loaded from YouTube&#39;s privacy-enhanced domain when you view the note.</li>
+<li>YouTube videos you embed in a note are loaded from YouTube&#39;s privacy-enhanced domain when you view the note.
+YouTube requires the page&#39;s origin (for example <code>nularche.verseofac.com</code>, or <code>127.0.0.1</code> in the desktop app) as the
+referrer before it plays an embedded video; only the player receives it, and nothing else on the page is sent.
+&quot;Draft notes from the video&quot; sends the video&#39;s link to Gemini with your own key.</li>
+<li><strong>Reminders</strong> are kept in your Origin (<code>.nularche/reminders.json</code>) and travel only with your own Google Drive sync.
+If you turn on Apple Reminders sync on a Mac, Nularche reads and writes only its own &quot;Nularche&quot; list in Reminders on
+your computer (Apple then syncs it through your iCloud account). Notifications are shown by your system or browser.</li>
 </ul>
 <h2>Children</h2>
 <p>Nularche is not directed at children under 13 and does not knowingly collect their data. Nularche does not

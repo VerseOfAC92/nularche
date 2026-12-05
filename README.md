@@ -77,6 +77,10 @@ entirely in your browser tab with your own Gemini key:
 - **Semantic search** finds notes by meaning. Its index is never uploaded to Google Drive and never includes locked
   or Crypta notes.
 - **Prooimion**, today's summary, is offered on the first visit of the day.
+- **YouTube videos play again**, can be sized and aligned, open as a **Scholion** with timestamps, and Nularche AI can
+  draft notes from them.
+- **Mnemon reminders** on the Calendar page, in notes and with Eidolon, with browser notifications while the tab is
+  open.
 
 ### Nularche Web 1.0 (22 November 2026)
 
@@ -105,6 +109,7 @@ What stays in the desktop app:
 | --- | --- |
 | Notes kept only on this computer (no Google Drive) | The browser can only reach your notes through Google Drive. |
 | Apple Calendar (iCloud) | Apple doesn't let browsers connect to iCloud's calendar server, and Nularche has no server in between. |
+| Apple Reminders sync and reminders while Nularche is closed | Apple Reminders is reached through the Mac itself; a browser can only notify while its tab is open. |
 | Claude, ChatGPT, Codex and Antigravity connections | They work through desktop apps and MCP; the web version uses Gemini. |
 | Strata snapshots, Ark backups and .nla archive import/export | They need the computer's file system and keychain. |
 | Keeping Hypomnema (AI memory) only on one computer | The web version reaches your Origin through Google Drive, so its memory is the synced one. |
@@ -170,6 +175,45 @@ preview first. It remembers only what you approve, and it can greet each day wit
   text** or **Not today**. It brings together today's events, notes changed yesterday, open to-dos, Anamnesis cards
   due, your writing streak and goal, and recent Vigil results, built only from your own data. Locked, Crypta and
   template notes are left out.
+
+**YouTube videos and Scholion**
+
+<p align="center">
+  <img src="docs/screenshots/scholion-light.png" width="860" alt="A Scholion: a YouTube video in the right-hand column and timestamped notes beside it" />
+</p>
+
+- **Videos play again.** YouTube's "Error 153" is fixed: the player receives the referrer YouTube asks for (only the
+  page's origin, only for the player), while everything else still sends none.
+- **Size and place.** Make a video 25, 50, 75 or 100% wide and align it left, centre or right; aligned to one side,
+  your text flows beside it.
+- **Scholion: notes beside the video.** Paste a YouTube link and choose **Open as a Scholion**: the video moves to a side
+  column and stays in view while you write next to it. A video that scrolls out of view while playing becomes a small
+  player in the corner.
+- **Timestamps.** Press ⌘⇧Y (Ctrl+Shift+Y) or the clock button to insert `⏱ 12:34` at the cursor; click it later to
+  jump the video to that moment. Outside Nularche the same link opens YouTube at that second.
+- **Notes from the video.** The ✨ button asks Nularche AI (Gemini, automatic mode) to watch the video and propose
+  timestamped notes, shown as a preview first.
+- When you paste a YouTube link, Nularche asks whether to embed it, open it as a Scholion or keep it as a link; tick
+  "Always do this", or change it later in **Settings → Writing**.
+
+**Mnemon: reminders**
+
+<p align="center">
+  <img src="docs/screenshots/mnemon-dark.png" width="860" alt="The Calendar page with the Reminders panel: today, upcoming and undated reminders, and reminders on the calendar grid" />
+</p>
+
+- **Reminders everywhere you are.** Create one from the **Reminders** panel on the Calendar page, from a note (type
+  `/remind`, or **Add reminder…** on a note in the sidebar), from the command palette, or ask Eidolon: "remind me
+  tomorrow at 9 to send the report" (it shows the reminder as a preview first).
+- Date and time or all day, repeat daily, weekly, monthly or yearly, notes, and a linked note that opens with one
+  click. Complete or snooze (1 hour, tomorrow 9:00) from the panel; dated reminders also appear on the calendar.
+- **Notifications from your system:** macOS Notification Center, Windows Action Center or Linux notifications, even
+  when the Nularche window is hidden. Reminders that came due while Nularche was closed are shown once at launch.
+- **Apple Reminders (Mac).** Turn on **Settings → Calendar → Mnemon → Sync with Apple Reminders**: your reminders sync
+  both ways with a "Nularche" list in Reminders, reach your iPhone through iCloud, and ring even while Nularche is
+  closed. macOS asks once to let Nularche control Reminders.
+- Reminders live in your Origin and travel with Google Drive sync; if two computers change them at the same time they
+  are merged reminder by reminder. Prooimion includes today's reminders.
 
 **Also in 3.5**
 
@@ -983,7 +1027,7 @@ Every command's shortcut can be changed in **Settings → Keyboard shortcuts**.
 Inside the Origin, the hidden `.nularche/` folder holds the app's own data, which travels and is backed up with your
 notes: `ui.json` (preferences, word log), `history/` (snapshots and named checkpoints), `comments/` (comment threads),
 `capture.json` (smart-capture rules), `snippets/` (CSS snippets), `annotations/` (Lectio highlights),
-`anamnesis.json` (flashcard review state) and `hypomnema.json` (Nularche AI's memory, unless you keep it only on this
+`anamnesis.json` (flashcard review state), `reminders.json` (Mnemon reminders) and `hypomnema.json` (Nularche AI's memory, unless you keep it only on this
 computer, in `ai/`). `ai/` also holds Nularche AI's request history and the semantic search index; it stays on this
 computer. `snapshots/` holds the encrypted Strata snapshots; like automatic version
 history, they stay on this computer and are never synced to Google Drive. Automatic backups go to the folder you choose.
@@ -1039,6 +1083,8 @@ rm -rf ~/Library/Preferences/io.nularche.app ~/Library/Application\ Support/Nula
 | **Eidolon** | The hologram face of Nularche AI; click it to chat by text or voice (Turkish and English). |
 | **Hypomnema** | Nularche AI's memory: short facts you approved, managed in Settings → AI. |
 | **Prooimion** | Today's summary, offered on the first launch of the day. |
+| **Scholion** | A YouTube video in a side column with your notes beside it; timestamps jump the video to that moment. |
+| **Mnemon** | Reminders: on the Calendar, in notes and with Eidolon; synced with Apple Reminders on the Mac. |
 
 ## Development
 

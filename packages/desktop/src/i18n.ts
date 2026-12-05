@@ -128,6 +128,8 @@ const STRINGS = {
   "ai.audioTooLarge": { tr: "Ses dosyası çok büyük (en çok 18 MB). Daha kısa bir kayıt deneyin.", en: "The audio file is too large (18 MB max). Try a shorter recording." },
   "menu.format": { tr: "Biçim", en: "Format" },
   "menu.keepOnTop": { tr: "En üstte tut", en: "Keep on Top" },
+  "rem.notifyTitle": { tr: "Nularche hatırlatıcısı", en: "Nularche reminder" },
+  "rem.missed": { tr: "{n} hatırlatıcının zamanı Nularche kapalıyken geçti. Takvim'deki Hatırlatıcılar panelinde görebilirsiniz.", en: "{n} reminders came due while Nularche was closed. See them in the Reminders panel on the Calendar." },
   "import.filesTitle": { tr: "İçe aktarılacak notları seçin", en: "Choose notes to import" },
   "import.folderTitle": { tr: "İçe aktarılacak klasörü seçin", en: "Choose a folder to import" },
   "import.filter": { tr: "Notlar (Markdown, metin, HTML, RTF)", en: "Notes (Markdown, text, HTML, RTF)" },

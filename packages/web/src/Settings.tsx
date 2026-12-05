@@ -2,6 +2,7 @@
 // Görünüm, Yazma, Aura ve Odak, Otomasyon, Notlar ve Origin, Kısayollar, Yayınlama, Takvim, Yapay zekâ, Hakkında.
 // Son açılan kategori hatırlanır.
 
+import { ReminderSettings } from "./reminders/ReminderSettings.tsx";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AiSetup } from "./ai/AiSetup.tsx";
 import { CompanionSettings } from "./ai/CompanionSettings.tsx";
@@ -38,14 +39,14 @@ interface Category {
 
 const CATEGORIES: Category[] = [
   { id: "appearance", icon: "palette", label: "settings.catAppearance", hint: "settings.catAppearanceHint", keywords: "tema theme dil language kontrast contrast renk accent css snippet görünüm" },
-  { id: "writing", icon: "pencil", label: "settings.catWriting", hint: "settings.catWritingHint", keywords: "yazım spell kelime word hedef goal font yazı tipi matematik math düzenleyici editor okuma reading lore kaynakça bibliography atıf citation bibtex csl apa mla chicago ieee canon" },
+  { id: "writing", icon: "pencil", label: "settings.catWriting", hint: "settings.catWritingHint", keywords: "youtube video scholion yapıştır paste yazım spell kelime word hedef goal font yazı tipi matematik math düzenleyici editor okuma reading lore kaynakça bibliography atıf citation bibtex csl apa mla chicago ieee canon" },
   { id: "aura", icon: "music", label: "settings.catAura", hint: "settings.catAuraHint", keywords: "aura ses sound daktilo typewriter ortam ambience clepsydra zamanlayıcı timer odak focus arka plan background manzara" },
   { id: "automation", icon: "bolt", label: "settings.catAutomation", hint: "settings.catAutomationHint", keywords: "sigil kısaltma shortcut rite komut command conduit yakalama capture vigil zamanla schedule otomasyon automation özet digest haftalık weekly" },
   { id: "origin", icon: "database", label: "settings.catOrigin", hint: "settings.catOriginHint", keywords: "depolama storage google drive eşitleme sync bulut cloud origin klasör folder içe aktar import arşiv archive nla yedek backup ark dosya file açılış startup hariç excluded" },
   { id: "security", icon: "shield-lock", label: "settings.catSecurity", hint: "settings.catSecurityHint", keywords: "güvenlik security kilit lock parola password şifre encrypt otomatik auto anlık görüntü snapshot geçmiş history geri restore" },
   { id: "keys", icon: "keyboard", label: "settings.catKeys", hint: "settings.catKeysHint", keywords: "kısayol shortcut hotkey klavye keyboard" },
   { id: "publish", icon: "world", label: "settings.catPublish", hint: "settings.catPublishHint", keywords: "yayınla publish site web" },
-  { id: "calendar", icon: "calendar", label: "settings.catCalendar", hint: "settings.catCalendarHint", keywords: "takvim calendar google apple icloud" },
+  { id: "calendar", icon: "calendar", label: "settings.catCalendar", hint: "settings.catCalendarHint", keywords: "takvim calendar google apple icloud hatırlatıcı hatirlatici reminder anımsatıcılar reminders mnemon bildirim notification" },
   { id: "ai", icon: "sparkles", label: "settings.catAi", hint: "settings.catAiHint", keywords: "ai yapay zekâ zeka claude chatgpt gemini mcp eidolon hologram ses voice hypomnema hafıza memory prooimion özet summary" },
   { id: "about", icon: "info-circle", label: "settings.catAbout", hint: "settings.catAboutHint", keywords: "hakkında about sürüm version lisans license sözlük glossary destek support e-posta email iletişim contact" },
 ];
@@ -105,6 +106,7 @@ export function Settings({
   const [mathMode, setMathMode] = usePref<MathMode>("mathMode", "suggest");
   const [spellcheck, setSpellcheck] = usePref<boolean>("spellcheck", true);
   const [wordCount, setWordCount] = usePref<boolean>("wordCount", true);
+  const [videoPaste, setVideoPaste] = usePref<"ask" | "embed" | "note" | "link">("videoPaste", "ask");
   const [saved, setSaved] = usePref<CategoryId>("settingsTab", "appearance");
   const [query, setQuery] = useState("");
   const tab: CategoryId = CATEGORIES.some((c) => c.id === saved) ? saved : "appearance";
@@ -184,6 +186,19 @@ export function Settings({
           <label className="check">
             <input type="checkbox" checked={wordCount} onChange={(e) => setWordCount(e.target.checked)} /> {t("settings.wordCount")}
           </label>
+          <div className="field">
+            <span>{t("vid.pastePref")}</span>
+            {segmented<"ask" | "embed" | "note" | "link">(
+              videoPaste,
+              [
+                ["ask", t("vid.pasteAsk")],
+                ["embed", t("vid.pasteEmbed")],
+                ["note", "Scholion"],
+                ["link", t("vid.pasteLink")],
+              ],
+              setVideoPaste,
+            )}
+          </div>
         </Card>
         <CitationSettings onToast={onToast} />
         <Card title={t("settings.goalsAndFonts")}>
@@ -314,9 +329,14 @@ export function Settings({
     ),
     security: () => <SecuritySettings nodes={nodes} onToast={onToast} onChanged={onChanged} />,
     calendar: () => (
-      <Card title={t("cal.title")}>
-        <CalendarAccounts onToast={onToast} titleOf={(id) => titles.get(id)} />
-      </Card>
+      <>
+        <Card title={t("cal.title")}>
+          <CalendarAccounts onToast={onToast} titleOf={(id) => titles.get(id)} />
+        </Card>
+        <Card title={t("rem.title")}>
+          <ReminderSettings onToast={onToast} />
+        </Card>
+      </>
     ),
     ai: () => (
       <>

@@ -11,7 +11,8 @@ import { Focus, Placeholder } from "@tiptap/extensions";
 import { Markdown } from "@tiptap/markdown";
 import StarterKit from "@tiptap/starter-kit";
 import { common, createLowlight } from "lowlight";
-import { Callout, MdDetails, MdTable, MdDetailsContent, MdDetailsSummary, MdTextStyle, MdYoutube } from "./markdown-extensions.ts";
+import { Callout, MdDetails, MdTable, MdDetailsContent, MdDetailsSummary, MdTextStyle } from "./markdown-extensions.ts";
+import { VideoNode } from "./video/VideoNode.tsx";
 import { t } from "../i18n/index.ts";
 import { InlineDatabase } from "../database/InlineDatabase.tsx";
 import { AudioBlock, DrawingBlock } from "./media-nodes.tsx";
@@ -65,7 +66,7 @@ export function buildExtensions(options: { placeholder?: string } = {}): Extensi
     MdDetails.configure({ persist: true }),
     MdDetailsSummary,
     MdDetailsContent,
-    MdYoutube.configure({ nocookie: true }),
+    VideoNode,
     InlineDatabase,
     AudioBlock,
     DrawingBlock,

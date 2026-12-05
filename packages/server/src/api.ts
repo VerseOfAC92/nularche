@@ -3,6 +3,7 @@
 // işleyici tarayıcıda, bellek içi dosya sistemi üzerinde çalışır (docs/web-version.md). Güvenlik denetimleri
 // (Host, Origin, oturum anahtarı) ve arayüz dosyalarının sunumu taşıyıcıya özgüdür ve burada değildir.
 
+import { ReminderStore, REMINDERS_FILE } from "../../core/src/reminders.ts";
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { NodeError, type NodeStore } from "../../core/src/node-store.ts";
@@ -25,23 +26,24 @@ import type { CommentStore } from "../../core/src/comments.ts";
 import { CAPTURE_KINDS, captureText, promoteCapture, readCaptureConfig, writeCaptureConfig, type CaptureKind } from "../../core/src/capture.ts";
 import { AiMemory } from "../../core/src/ai-memory.ts";
 
-export type ApiEvent = "change" | "ai" | "comments";
+export type ApiEvent = "change" | "ai" | "comments" | "reminders";
 
 /**
  * Origin'de değişen bir dosyanın (Origin köküne göre, "/" ayraçlı yol) arayüze hangi olayla bildirileceği: Nularche AI
- * kaydı "ai", yorumlar "comments", notlar "change"; diğer gizli ve geçici dosyalar (.trash, eşitleme durumu) bildirilmez.
+ * kaydı "ai", yorumlar "comments", hatırlatıcılar "reminders", notlar "change"; diğer gizli ve geçici dosyalar (.trash, eşitleme durumu) bildirilmez.
  * Masaüstü (dosya izleyici) ve web sürümü (bellek içi dosya sistemi) aynı kuralı kullanır.
  */
 export function changeEventFor(rel: string): ApiEvent | null {
   if (rel === AI_DIR || rel.startsWith(`${AI_DIR}/`)) return "ai";
   if (rel.startsWith(".nularche/comments/")) return "comments";
+  if (rel === REMINDERS_FILE) return "reminders";
   if (rel.split("/").some((seg) => seg.startsWith("."))) return null;
   return "change";
 }
 
 /** Art arda gelen aynı türden değişiklikleri kısa bir beklemeyle tek bildirime toplar. */
 export function changeNotifier(events: EventHub, onEvent?: (event: ApiEvent) => void): { notify(rel: string): void; close(): void } {
-  const delay: Record<ApiEvent, number> = { ai: 100, comments: 120, change: 150 };
+  const delay: Record<ApiEvent, number> = { ai: 100, comments: 120, change: 150, reminders: 120 };
   const timers = new Map<ApiEvent, ReturnType<typeof setTimeout>>();
   return {
     notify(rel) {
@@ -261,6 +263,24 @@ export function createApi(ctx: ApiContext): Api {
     const id = parts[1];
 
     if (parts[0] === "snapshots") return handleSnapshots(request, url, parts, method);
+    if (parts[0] === "reminders") {
+      // Mnemon: hatırlatıcılar (core/src/reminders.ts). Doğrulama ve sınırlar çekirdekte.
+      const reminders = new ReminderStore(store.root);
+      if (method === "GET" && !parts[1]) return json(200, { reminders: await reminders.list() });
+      // Web sürümünün sekme içi zamanlayıcısı: zamanı gelenleri döndürür ve bu cihazda bildirildi olarak işaretler.
+      if (method === "POST" && parts[1] === "check" && !parts[2]) {
+        const due = await reminders.due();
+        await reminders.markAlerted(due);
+        return json(200, { due, next: await reminders.nextAlertIn() });
+      }
+      if (method === "POST" && !parts[1]) return json(201, await reminders.add(await readJson(request, 64 * 1024)));
+      if (method === "PUT" && parts[1] && !parts[2]) return json(200, await reminders.update(parts[1], await readJson(request, 64 * 1024)));
+      if (method === "DELETE" && parts[1] && !parts[2]) {
+        await reminders.remove(parts[1]);
+        return json(200, { deleted: parts[1] });
+      }
+      return failure(404, "not_found", "unknown_endpoint");
+    }
     if (parts[0] === "anamnesis") {
       // GET: kuyruk; POST: kuyruk + pencerede çözülmüş şifreli not kartları (`extra`).
       if ((method === "GET" || method === "POST") && !parts[1]) {
@@ -319,6 +339,7 @@ export function createApi(ctx: ApiContext): Api {
             thread: str(b.thread),
             preview: b.preview === true,
             voice: b.voice === true,
+            video: str(b.video),
           }),
         );
       }

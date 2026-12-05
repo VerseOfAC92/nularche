@@ -48,7 +48,9 @@ mac:
   darkModeSupport: true
   # The audio recording block uses the microphone only when the user presses "Start recording".
   extendInfo:
-    NSMicrophoneUsageDescription: Nularche uses the microphone only when you record an audio note. / Nularche mikrofonu yalnızca sesli not kaydederken kullanır.
+    NSMicrophoneUsageDescription: Nularche uses the microphone only when you record an audio note or talk to Eidolon. / Nularche mikrofonu yalnızca sesli not kaydederken ya da Eidolon ile konuşurken kullanır.
+    # Apple Reminders sync (off until turned on in Settings → Calendar) uses Apple events to read and write the "Nularche" list.
+    NSAppleEventsUsageDescription: Nularche syncs your reminders with the "Nularche" list in Reminders, only if you turn this on in Settings. / Nularche, yalnızca Ayarlar'dan açarsanız hatırlatıcılarınızı Anımsatıcılar'daki "Nularche" listesiyle eşitler.
   # Ad-hoc signature without an Apple Developer identity (needed to run on Apple Silicon).
   identity: "-"
   hardenedRuntime: false

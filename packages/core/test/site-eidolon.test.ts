@@ -34,7 +34,7 @@ test("sorular doğru yanıtla eşleşir; bilinmeyen soru boş kalır", () => {
    ["PDF okuyabilir miyim?", "research"], ["Is there Anki style flashcards?", "flashcards"], ["Bilgi kartları var mı?", "flashcards"], ["Can I draw diagrams?", "whiteboard"],
    ["Google Takvim bağlanıyor mu?", "calendar"], ["Are there templates?", "templates"], ["Can I import from Obsidian?", "export"], ["Word'e aktarabilir miyim?", "export"],
    ["What does Arche mean?", "names"], ["Türkçe destekliyor mu?", "language"], ["How do I update?", "updates"], ["Who made this?", "who"], ["Does it work without internet?", "offline"],
-   ["Çevrimdışı çalışır mı?", "offline"], ["Open source mu?", "license"], ["What is the weather today?", "-"],
+   ["Çevrimdışı çalışır mı?", "offline"], ["Open source mu?", "license"], ["Can I take notes on a YouTube video?", "video"], ["Videoya zaman damgası ekleyebilir miyim?", "video"], ["Does it have reminders?", "reminders"], ["Hatırlatıcı kurabilir miyim?", "reminders"], ["Apple Reminders ile çalışıyor mu?", "reminders"], ["What is the weather today?", "-"],
   ];
   const wrong = qs.filter(([q, want]) => (rank(q, KNOWLEDGE)[0]?.entry.id ?? "-") !== want);
   assert.deepEqual(wrong, []);

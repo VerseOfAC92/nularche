@@ -33,6 +33,7 @@ export const MENU: Group[] = [
     label: "menu.file",
     items: [
       c("note.new", "common.quickNote", "Mod+N"),
+      c("reminder.new", "rem.new"),
       c("note.unique", "ob.uniqueNote"),
       c("canvas.new", "ob.newCanvas"),
       {
