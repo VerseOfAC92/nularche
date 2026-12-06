@@ -1,6 +1,6 @@
 # Nularche Privacy Policy
 
-*Last updated: 29 November 2026 (voice, AI memory and semantic search)*
+*Last updated: 5 December 2026 (YouTube videos and reminders)*
 
 Nularche is a free, open-source notes app that runs on your own computer. It is made by VerseOfAC
 (verseofac@gmail.com). This policy explains what happens to your data when you use Nularche, including
@@ -91,6 +91,12 @@ you make a request.
 
 - Nularche checks GitHub for new versions of the app. This request contains no personal data.
 - YouTube videos you embed in a note are loaded from YouTube's privacy-enhanced domain when you view the note.
+  YouTube requires the page's origin (for example `nularche.verseofac.com`, or `127.0.0.1` in the desktop app) as the
+  referrer before it plays an embedded video; only the player receives it, and nothing else on the page is sent.
+  "Draft notes from the video" sends the video's link to Gemini with your own key.
+- **Reminders** are kept in your Origin (`.nularche/reminders.json`) and travel only with your own Google Drive sync.
+  If you turn on Apple Reminders sync on a Mac, Nularche reads and writes only its own "Nularche" list in Reminders on
+  your computer (Apple then syncs it through your iCloud account). Notifications are shown by your system or browser.
 
 ## Children
 

@@ -224,6 +224,15 @@ try {
     if (shots) await page.screenshot({ path: path.join(shots, "7b-hypomnema.png") });
     await page.keyboard.press("Escape");
 
+    // Mnemon web'de: hatırlatıcı Origin'e (Drive'a eşitlenen dosyaya) yazılır ve Takvim'deki panelde görünür.
+    await page.evaluate(async () => {
+      await fetch("/api/reminders", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Webden hatırlatıcı", due: Date.now() + 3_600_000 }) });
+    });
+    await page.getByText("Takvim", { exact: true }).first().click();
+    await page.getByTestId("reminders-panel").getByText("Webden hatırlatıcı").waitFor({ timeout: 10_000 });
+    check(true, "hatırlatıcı web'de oluşturuldu ve Takvim panelinde görünüyor");
+    if (shots) await page.screenshot({ path: path.join(shots, "7c-mnemon.png") });
+
     // Web'de yeni not: arayüzün kullandığı API ile.
     const created = await page.evaluate(async () => {
       const r = await fetch("/api/nodes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Web notu", parentNodeId: null, body: "tarayıcıda yazıldı" }) });

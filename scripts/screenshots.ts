@@ -114,6 +114,9 @@ const app = await electron.launch({
   },
 });
 const page: Page = await app.firstWindow();
+app.process().stderr?.on("data", (d) => process.stderr.write(`[uygulama] ${d}`));
+app.process().on("exit", (code, sig) => console.error(`[uygulama çıktı] ${code} ${sig}`));
+page.on("pageerror", (e) => console.error("[sayfa hatası]", e.message, e.stack?.split("\n").slice(0, 6).join(" | ")));
 // Pencere boyutu Electron'dan: Playwright'ın görüntü alanı öykünmesi piksel yoğunluğunu 1'e düşürür.
 const resize = (width: number, height: number) => app.evaluate(({ BrowserWindow }, s) => BrowserWindow.getAllWindows()[0].setContentSize(s.width, s.height), { width, height });
 await resize(1440, 900);
@@ -797,7 +800,65 @@ try {
   await page.mouse.move(700, 10);
   await page.waitForTimeout(800);
   await shot("prooimion-light");
+  await page.locator(".proo-show button", { hasText: /Close|Kapat/ }).click().catch(() => undefined);
+
+  // Scholion: YouTube videosu yan sütunda, zaman damgalı notlar yanında.
+  const lecture = await api("/api/nodes", {
+    title: "Big Buck Bunny — notes",
+    parentNodeId: null,
+    body: [
+      "@[youtube](https://www.youtube.com/watch?v=aqz-KE-bpKQ){mode=note}",
+      "",
+      "## Opening",
+      "",
+      "[⏱ 0:24](https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=24s) Sunrise over the meadow; the camera drifts in slowly.",
+      "",
+      "[⏱ 1:12](https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=72s) Bunny wakes up and steps out of his burrow.",
+      "",
+      "## The three bullies",
+      "",
+      "[⏱ 2:40](https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=160s) The squirrel and his friends start their pranks.",
+      "",
+      "- Timing: every gag lands on the cut",
+      "- Colour: warm greens against the grey rocks",
+      "",
+      "[⏱ 5:58](https://www.youtube.com/watch?v=aqz-KE-bpKQ&t=358s) The plan comes together.",
+    ].join("\n"),
+  });
+  await page.evaluate((id) => (location.hash = id), lecture.id);
+  await page.locator(".page.has-video-side .nl-video-side iframe").waitFor({ timeout: 15_000 });
+  await page.mouse.move(700, 10);
+  await page.waitForTimeout(6000);
+  await shot("scholion-light");
+
+  // Mnemon: Takvim'de hatırlatıcılar paneli (bugün, yaklaşan, tarihsiz).
+  const remAt = (offset: number, h: number, m = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    d.setHours(h, m, 0, 0);
+    return d.getTime();
+  };
+  for (const r of [
+    // Görüntü hangi saatte alınırsa alınsın "Gecikmiş" değil, önümüzdeki saatler.
+    { title: "Send the chapter draft to Mia", due: Math.ceil((Date.now() + 3_600_000) / 1_800_000) * 1_800_000, nodeId: lecture.id },
+    { title: "Water the plants", due: Math.ceil((Date.now() + 3 * 3_600_000) / 1_800_000) * 1_800_000 },
+    { title: "Weekly planning", due: remAt(2, 9), repeat: "weekly" },
+    { title: "Renew the library books", due: remAt(4, 0), allDay: true },
+    { title: "Book train tickets for the spring trip", due: remAt(9, 10) },
+    { title: "Read “The Lantern Archive” notes again", due: null },
+  ])
+    await api("/api/reminders", r);
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate(() => (location.hash = "calendar"));
+  await page.getByTestId("reminders-panel").getByText("Water the plants").waitFor({ timeout: 10_000 });
+  await page.mouse.move(700, 10);
+  await page.waitForTimeout(800);
+  await shot("mnemon-dark");
   console.log(`Ekran görüntüleri: ${out}`);
+} catch (err) {
+  // Hata anındaki ekran (teşhis için) ham klasöre "hata.png" olarak yazılır; çerçeveleme onu atlar.
+  await page.screenshot({ path: path.join(out, "hata.png") }).catch(() => undefined);
+  throw err;
 } finally {
   await app.close();
   calendarServer.close();

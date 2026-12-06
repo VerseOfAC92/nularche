@@ -36,6 +36,34 @@ Nularche name, explained in the Nularche language window and the README glossary
   Anamnesis cards due, the writing streak and goal and recent Vigil results, built only from local data; locked,
   Crypta and template notes are left out. Settings → AI → Prooimion, with Show now.
 
+### YouTube videos
+- Fixed YouTube's "Error 153" (video player configuration error): the player now receives the referrer YouTube
+  requires (only the page's origin, only for the player); every other request still sends none.
+- Videos can be 25, 50, 75 or 100% wide and aligned left, centre or right; text flows beside a left- or right-aligned
+  video. Stored as `@[youtube](URL){width=50 align=left}`; older lines read as before.
+- **Scholion** (video notes): the video moves to a side column that stays in view while you write beside it (stacked
+  on narrow windows). A playing video that scrolls out of view becomes a mini player in the corner.
+- Timestamps: ⌘⇧Y (Ctrl+Shift+Y) or the clock button inserts `[⏱ 12:34]` at the cursor; clicking one jumps the video to
+  that moment (outside Nularche it opens YouTube at that second). Uses the YouTube player's message API; no script is
+  loaded from YouTube.
+- Pasting a YouTube link asks whether to embed it, open it as a Scholion or keep it as a link (remembered on request;
+  Settings → Writing).
+- ✨ on a video asks Nularche AI (Gemini, automatic mode) to watch it and propose timestamped notes, as a preview.
+
+### Mnemon (reminders)
+- Reminders with a date and time (or all day), repeat (daily, weekly, monthly, yearly), notes and an optional linked
+  note, kept in `.nularche/reminders.json` and synced with Google Drive; when both computers change the file, reminders
+  are merged one by one instead of producing a conflict copy.
+- Calendar page: a Reminders panel (overdue, today, upcoming, no date, completed) with complete and snooze, and dated
+  reminders on the calendar grid. Also from a note (`/remind`, or Add reminder… on a note in the sidebar), the command
+  palette and Eidolon ("remind me tomorrow at 9", proposed as a preview).
+- Notifications from the system (macOS Notification Center, Windows Action Center, Linux) when one is due, from the
+  desktop app's main process even with the window hidden; ones missed while Nularche was closed are shown once at
+  launch. In Nularche Web, browser notifications while the tab is open.
+- macOS: optional two-way sync with the "Nularche" list in Apple Reminders (osascript/JXA; Settings → Calendar), so
+  reminders reach the iPhone and ring even while Nularche is closed. Repeats are managed by Nularche.
+- Prooimion includes today's and overdue reminders.
+
 ### Changes
 - Strata no longer takes scheduled automatic snapshots: only **Take now** and the snapshot taken before a restore.
 
@@ -48,8 +76,11 @@ Nularche name, explained in the Nularche language window and the README glossary
 ### Nularche Web 1.5
 - Eidolon, previews, voice (browser microphone, Gemini Live, browser speech voice as fallback), Hypomnema (synced
   location) and Prooimion in the browser, with the Gemini key kept in the tab's memory.
+- YouTube fixes, Scholion and timestamps, and Mnemon reminders with browser notifications (Apple Reminders sync is
+  desktop only).
 
 ### Fixes
+- The New Writing Project menu no longer overlaps the sidebar when the sidebar shows a scrollbar.
 - The Prooimion card and the chat bubble follow the light or dark chrome over a background, so text stays readable.
 - The web platform test runner has a per-test timeout.
 

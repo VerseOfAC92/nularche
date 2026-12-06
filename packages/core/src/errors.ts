@@ -70,6 +70,10 @@ export const NODE_ERROR_TEXT = {
   memory_empty: { tr: () => "Hafıza kaydı boş olamaz.", en: () => "A memory can't be empty." },
   memory_full: { tr: (v) => `Hafızada en fazla ${v.max} kayıt olabilir; önce birkaçını silin.`, en: (v) => `The memory can hold at most ${v.max} entries; delete some first.` },
   memory_not_found: { tr: () => "Hafıza kaydı bulunamadı.", en: () => "The memory entry wasn't found." },
+  reminder_empty: { tr: () => "Hatırlatıcının bir başlığı olmalı.", en: () => "A reminder needs a title." },
+  reminder_bad_date: { tr: () => "Hatırlatıcının tarihi geçersiz.", en: () => "The reminder's date isn't valid." },
+  reminder_not_found: { tr: () => "Hatırlatıcı bulunamadı.", en: () => "The reminder wasn't found." },
+  reminders_full: { tr: () => "En fazla 5000 hatırlatıcı olabilir; önce tamamlananları silin.", en: () => "There can be at most 5,000 reminders; delete completed ones first." },
   proposal_not_found: { tr: () => "Önerilen değişiklik bulunamadı.", en: () => "The proposed change wasn't found." },
   proposal_stale: {
     tr: (v) => `“${v.title}” öneriden sonra değişti; değişiklik uygulanmadı. Nularche AI'dan yeniden isteyin.`,

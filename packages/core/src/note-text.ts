@@ -1,5 +1,6 @@
 // Not gövdesinden türetilen bilgiler: #etiketler, kilit biçimi, düz metin özeti, ilk görsel, yapılacak ve ek bilgisi.
 // Hem çekirdek (liste, arama, MCP) hem arayüz (editör vurgusu, etiket tıklama) bu modülü kullanır; Node API'si içermez.
+import { VIDEO_LINE_G } from "./video-embed.ts";
 import { stripBlockIds } from "./blocks.ts";
 
 /** `#etiket`: harf ya da rakamla başlar, en az bir harf içerir; `/`, `-` ve `_` ile alt etiket yazılabilir (`#proje/nularche`). */
@@ -82,7 +83,8 @@ export function plainText(body: string): string {
     .replace(/<!--[\s\S]*?-->/g, "")
     .replace(/^(```|~~~)json[ \t]+(whiteboard|canvas|manuscript|outline|cards|database)[^\n]*\n[\s\S]*?^\1[ \t]*$/gm, "")
     .replace(/^(```|~~~)[^\n]*\n([\s\S]*?)^\1[ \t]*$/gm, "$2")
-    .replace(/^@\[(youtube|database|audio|drawing)\]\([^)]*\)[ \t]*$/gm, "")
+    .replace(VIDEO_LINE_G, "")
+    .replace(/^@\[(database|audio|drawing)\]\([^)]*\)[ \t]*$/gm, "")
     .replace(/<\/?(details|summary|div|span|sup|sub|u|mark|br)\b[^>]*>/gi, " ")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]*)\]\([^)]*\)/g, "$1")

@@ -17,6 +17,7 @@ import { importFiles, IMPORTABLE_EXTS, type ImportFile } from "../../core/src/im
 import type { McpEntry } from "../../core/src/ai-clients.ts";
 import { registerAiIpc, type AiSettings } from "./ai.ts";
 import { registerCalendarIpc } from "./calendar.ts";
+import { registerReminders, type AppleSettings } from "./reminders.ts";
 import { registerDriveIpc } from "./drive.ts";
 import { attachContextMenu } from "./context-menu.ts";
 import { registerBackupIpc, type OriginBackup } from "./backup.ts";
@@ -78,6 +79,8 @@ interface Settings extends AiSettings {
   theme?: ThemeChoice;
   /** Otomatik yedekleme ayarları, Origin klasörü başına. */
   backups?: Record<string, OriginBackup>;
+  /** Mnemon ↔ Apple Anımsatıcılar eşitlemesi (yalnızca macOS). */
+  remindersApple?: AppleSettings;
 }
 
 const settingsPath = () => path.join(dirs.config, "settings.json");
@@ -335,6 +338,7 @@ async function openOrigin(originDir: string): Promise<void> {
   await aiHooks?.resetBaseline();
   calendarHooks?.onOriginChanged();
   driveHooks?.onOriginChanged();
+  remindersHooks?.start();
   settings.originDir = originDir;
   await saveSettings(settings);
   if (win) await win.loadURL(server.url);
@@ -786,6 +790,7 @@ function compareVersions(a: string, b: string): number {
 let aiHooks: ReturnType<typeof registerAiIpc> | null = null;
 let calendarHooks: ReturnType<typeof registerCalendarIpc> | null = null;
 let driveHooks: ReturnType<typeof registerDriveIpc> | null = null;
+let remindersHooks: ReturnType<typeof registerReminders> | null = null;
 
 function registerIpc(): void {
   aiHooks = registerAiIpc({
@@ -802,6 +807,15 @@ function registerIpc(): void {
   });
   calendarHooks = registerCalendarIpc({ window: () => win, originRoot: () => server?.store.root ?? null, configDir: () => dirs.config });
   driveHooks = registerDriveIpc({ window: () => win, originRoot: () => server?.store.root ?? null, configDir: () => dirs.config });
+  remindersHooks = registerReminders({
+    window: () => win,
+    originRoot: () => server?.store.root ?? null,
+    apple: () => settings.remindersApple ?? {},
+    saveApple: async (remindersApple) => {
+      settings = { ...settings, remindersApple };
+      await saveSettings(settings);
+    },
+  });
   // Depolama: ilk açılış penceresi ve Ayarlar.
   ipcMain.handle("nularche:storage-status", async () => {
     const resume = !!settings.onboardingResume;

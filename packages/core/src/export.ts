@@ -1,6 +1,7 @@
 // Dışa aktarma ve yayınlama: Node'ları Markdown arşivi (.zip), tek dosya HTML ya da statik web sitesi olarak üretir.
 // Hiçbir yere yükleme yapmaz; üretilen dosyaları kullanıcı kaydeder (ör. GitHub Pages'e kendisi koyar).
 
+import { parseVideoOptions, VIDEO_LINE_G, youtubeId } from "./video-embed.ts";
 import { exportBodyOf } from "./manuscript.ts";
 import path from "node:path";
 import { zipSync, type Zippable } from "fflate";
@@ -106,11 +107,14 @@ export function renderBody(node: NodeMeta, body: string, rc: RenderContext, t: R
       embeds.push(!src ? "" : kind === "audio" ? `<p><audio controls preload="metadata" src="${esc(src)}"></audio></p>` : `<p><img class="drawing" src="${esc(src)}" alt=""></p>`);
       return `\n<div data-embed="${embeds.length - 1}"></div>\n`;
     })
-    .replace(/^@\[youtube\]\(([^)\s]+)\)[ \t]*$/gm, (_m, url: string) => {
-      const id = /(?:v=|youtu\.be\/|embed\/)([\w-]{6,})/.exec(url)?.[1];
+    .replace(VIDEO_LINE_G, (_m, url: string, opts?: string) => {
+      const v = parseVideoOptions(url, opts);
+      const id = youtubeId(url);
+      // YouTube, gömülü oynatıcıyı yönlendiren (referrer) bilgisi olmadan açmaz (Hata 153): yalnızca oynatıcıya site
+      // kökeni gönderilir.
       embeds.push(
         id
-          ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}" allowfullscreen loading="lazy"></iframe></div>`
+          ? `<div class="video-box w${v.width} ${v.width < 100 ? v.align : "center"}"><div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${esc(id)}" referrerpolicy="strict-origin-when-cross-origin" allowfullscreen loading="lazy"></iframe></div></div>`
           : `<p><a href="${esc(url)}">${esc(url)}</a></p>`,
       );
       return `\n<div data-embed="${embeds.length - 1}"></div>\n`;
@@ -165,7 +169,7 @@ pre{background:var(--soft);border:1px solid var(--line);border-radius:8px;paddin
 blockquote{margin:0;padding:4px 16px;border-left:3px solid var(--line);color:var(--muted)}.callout{border-left-width:4px;background:var(--soft);border-radius:6px;color:var(--fg)}.callout-note{border-color:var(--note)}.callout-tip{border-color:var(--tip)}.callout-important{border-color:var(--important)}.callout-warning{border-color:var(--warning)}.callout-caution{border-color:var(--caution)}
 table{border-collapse:collapse;width:100%;font-size:14px;margin:8px 0}th,td{border:1px solid var(--line);padding:6px 10px;text-align:left;vertical-align:top}thead th{background:var(--soft)}.db{overflow-x:auto}.db td.t{font-weight:500}table.props th{width:200px;color:var(--muted);font-weight:500;background:none}table.props{width:auto;min-width:50%}
 .muted{color:var(--muted);font-size:13px}.dead-link{text-decoration:underline dotted}details{border:1px solid var(--line);border-radius:8px;padding:6px 12px;margin:8px 0}summary{cursor:pointer;font-weight:500}
-.video{position:relative;padding-top:56.25%}.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:8px}.subpages{margin-top:32px;border-top:1px solid var(--line);padding-top:12px}
+.video-box{margin:12px auto}.video-box.w75{width:75%}.video-box.w50{width:50%}.video-box.w25{width:25%}.video-box.left{float:left;margin:4px 18px 12px 0}.video-box.right{float:right;margin:4px 0 12px 18px}.video{position:relative;padding-top:56.25%}.video iframe{position:absolute;inset:0;width:100%;height:100%;border:0;border-radius:8px}.subpages{margin-top:32px;border-top:1px solid var(--line);padding-top:12px}
 footer{margin-top:48px;color:var(--muted);font-size:12px}ul.contains-task-list{list-style:none;padding-left:4px}
 @media (max-width:760px){body{display:block}aside{position:static;width:auto;height:auto;border-right:0;border-bottom:1px solid var(--line)}.page{padding:24px 16px 60px}h1{font-size:30px}}`;
 

@@ -10,7 +10,7 @@ import { getPref } from "../prefs.ts";
 import { writingStats } from "../studio/goals.ts";
 
 export interface ProoimionSection {
-  key: "calendar" | "changed" | "todos" | "cards" | "writing" | "vigil";
+  key: "calendar" | "reminders" | "changed" | "todos" | "cards" | "writing" | "vigil";
   lines: string[];
 }
 
@@ -72,6 +72,16 @@ export async function buildProoimion(now = new Date()): Promise<Prooimion> {
     if (lines.length) sections.push({ key: "calendar", lines });
   } catch {
     // takvim yok
+  }
+
+  // Mnemon: bugünün ve gecikmiş hatırlatıcılar
+  try {
+    const fmt = (ms: number) => new Date(ms).toLocaleTimeString(tr ? "tr-TR" : "en-GB", { hour: "2-digit", minute: "2-digit" });
+    const list = (await api.reminders()).filter((r) => !r.done && r.due !== null && r.due < startMs + DAY).sort((a, b) => a.due! - b.due!);
+    if (list.length)
+      sections.push({ key: "reminders", lines: list.slice(0, 6).map((r) => (r.allDay || r.due! < startMs ? r.title : `${fmt(r.due!)} — ${r.title}`)).concat(list.length > 6 ? [t("proo.more", { n: list.length - 6 })] : []) });
+  } catch {
+    // hatırlatıcı yok
   }
 
   // Notlar: dün değişenler ve açık yapılacaklar

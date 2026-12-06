@@ -2,6 +2,7 @@
 // arka planda işler. Gemini, notları aşağıdaki araçlarla okur ve düzenler; her düzenlemeden önce geri
 // alma kopyası alınır ve sonuç, isteğin cevabı olarak Nularche AI penceresinde görünür.
 
+import { ReminderStore } from "./reminders.ts";
 import { AiActivity, REPLY_LANGUAGE_NAME, type AiRequest, type ReplyLanguage } from "./ai-activity.ts";
 import { appendedBody, NodeError, NodeStore, SHADOW, type NodeMeta } from "./node-store.ts";
 import { AiMemory, MEMORY_CATEGORIES } from "./ai-memory.ts";
@@ -248,6 +249,48 @@ const MEMORY_TOOLS = [
   },
 ];
 
+/** Mnemon hatırlatıcıları: listeleme ve (önizleme modunda öneri olarak) oluşturma. */
+const REMINDER_TOOLS = [
+  {
+    name: "list_reminders",
+    description: "Kullanıcının hatırlatıcılarını (Mnemon) listeler: başlık, zaman (yerel saat), tekrar, bağlı not, tamamlandı mı.",
+    parameters: { type: "object", properties: { include_done: { type: "boolean" } } },
+  },
+  {
+    name: "create_reminder",
+    description:
+      "Kullanıcı için hatırlatıcı oluşturur (ör. 'yarın 9'da raporu hatırlat'). Önizleme modunda öneri olur; kullanıcı onaylarsa eklenir. when: yerel saatle 'YYYY-MM-DDTHH:MM' ya da yalnızca gün için 'YYYY-MM-DD'; tarihsiz hatırlatıcıda boş bırak. Göreli zamanları (yarın, cuma, 2 saat sonra) sistemdeki şu anki tarihe göre hesapla.",
+    parameters: {
+      type: "object",
+      properties: {
+        title: { type: "string" },
+        when: { type: "string" },
+        repeat: { type: "string", enum: ["daily", "weekly", "monthly", "yearly"] },
+        notes: { type: "string" },
+        node: { type: "string", description: "Bağlanacak Node id (isteğe bağlı; ör. açık not)." },
+      },
+      required: ["title"],
+    },
+  },
+];
+
+/** "YYYY-MM-DD" ya da "YYYY-MM-DDTHH:MM" (yerel saat). Geçersizse undefined; boşsa null. */
+function parseWhen(v: unknown): { due: number | null; allDay: boolean } | undefined {
+  if (v === undefined || v === null || v === "") return { due: null, allDay: false };
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?/.exec(String(v).trim());
+  if (!m) return undefined;
+  const d = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]), m[4] ? Number(m[4]) : 0, m[5] ? Number(m[5]) : 0, 0, 0);
+  return Number.isFinite(d.getTime()) ? { due: d.getTime(), allDay: !m[4] } : undefined;
+}
+
+/** Yerel saat damgası: "2026-12-05 21:30 (cumartesi)". */
+function localStamp(ms: number, lang: "tr" | "en" = "tr"): string {
+  const d = new Date(ms);
+  const pad = (n: number) => String(n).padStart(2, "0");
+  const day = d.toLocaleDateString(lang === "en" ? "en-GB" : "tr-TR", { weekday: "long" });
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())} (${day})`;
+}
+
 /** Anlam bazlı arama aracı (embedding dizini varsa). */
 const SEMANTIC_TOOLS = [
   {
@@ -270,7 +313,7 @@ const SYSTEM = [
 const replyLanguageRule = (req: AiRequest) =>
   `Write your final reply to the user in ${REPLY_LANGUAGE_NAME[req.language ?? "tr"]}. Do not change the language of the notes unless the request asks for it.`;
 
-const WRITE_TOOLS = new Set(["update_node", "rearrange_node", "append_to_node", "create_node"]);
+const WRITE_TOOLS = new Set(["update_node", "rearrange_node", "append_to_node", "create_node", "create_reminder"]);
 const PREVIEW_RULE =
   "Not değiştiren araçlar değişikliği hemen uygulamaz: değişiklik kullanıcıya önizleme olarak gösterilir, kullanıcı onaylarsa uygulanır. Cevabında değişikliği önerdiğini ve önizlemeden onaylayabileceğini kısaca söyle; 'yaptım' ya da 'değiştirdim' deme.";
 const MEMORY_RULE =
@@ -329,8 +372,33 @@ async function runTool(
   semantic?: SemanticIndex,
 ): Promise<unknown> {
   const str = (v: unknown) => (typeof v === "string" ? v : undefined);
+  if (name === "create_reminder") {
+    const when = parseWhen(args.when);
+    if (!when) return { error: "when 'YYYY-MM-DD' ya da 'YYYY-MM-DDTHH:MM' biçiminde olmalı (yerel saat)." };
+    const repeat = ["daily", "weekly", "monthly", "yearly"].includes(args.repeat) ? args.repeat : undefined;
+    const node = str(args.node) && /^[\w-]{1,128}$/.test(args.node) ? (args.node as string) : undefined;
+    const reminder = { title: String(args.title ?? "").replace(/\s+/g, " ").trim().slice(0, 300), notes: str(args.notes)?.slice(0, 4000) || undefined, due: when.due, ...(when.allDay ? { allDay: true } : {}), ...(repeat && when.due !== null ? { repeat } : {}), ...(node ? { nodeId: node } : {}) };
+    if (!reminder.title) return { error: "title boş olamaz." };
+    const stamp = when.due === null ? "" : when.allDay ? localStamp(when.due).replace(/ \d{2}:\d{2}/, "") : localStamp(when.due);
+    const summary = `${reminder.title}${stamp ? ` — ${stamp}` : ""}${repeat ? ` (${repeat})` : ""}`;
+    if (preview) {
+      const p = await activity.addReminderProposal(requestId, reminder, summary);
+      return { proposed: true, id: p.id, summary, note: "Kullanıcıya önizleme olarak gösterildi; onaylarsa eklenecek." };
+    }
+    const r = await new ReminderStore(store.root).add(reminder);
+    return { created: true, id: r.id, summary };
+  }
   if (preview && WRITE_TOOLS.has(name)) return stageTool(store, activity, requestId, name, args);
   switch (name) {
+    case "list_reminders": {
+      const list = await new ReminderStore(store.root).list();
+      return {
+        reminders: list
+          .filter((r) => args.include_done === true || !r.done)
+          .slice(0, 100)
+          .map((r) => ({ title: r.title, when: r.due === null ? null : localStamp(r.due), allDay: !!r.allDay, repeat: r.repeat ?? null, node: r.nodeId ?? null, done: r.done })),
+      };
+    }
     case "semantic_search": {
       if (!semantic) return { results: [], note: "Anlam bazlı arama kullanılamıyor; search_nodes kullan." };
       const { hits, pending } = await semantic.search(store, String(args.query ?? ""), 8);
@@ -482,12 +550,15 @@ export async function systemPrompt(
     if (core.text) parts.push(`Hypomnema (kullanıcının onayladığı hafıza${core.omitted ? `; ${core.omitted} kayıt daha recall_memory ile aranabilir` : ""}):\n${core.text}`);
   }
   if (req.voice) parts.push(VOICE_RULE);
+  // Göreli zamanlar (yarın, cuma) için: hatırlatıcılar ve tarih soruları.
+  parts.push(`Şu an (kullanıcının yerel saati): ${localStamp(Date.now())}. Saat dilimi: ${Intl.DateTimeFormat().resolvedOptions().timeZone}.`);
   return parts.join("\n");
 }
 
 /** İsteğin kullanabileceği araçlar. */
 export function agentTools(o: Pick<AgentOptions, "memory" | "semantic">, req: Pick<AiRequest, "readOnly">) {
-  return [...(req.readOnly ? TOOLS.filter((t) => !WRITE_TOOLS.has(t.name)) : TOOLS), ...(o.memory ? MEMORY_TOOLS : []), ...(o.semantic ? SEMANTIC_TOOLS : [])];
+  const all = [...TOOLS, ...REMINDER_TOOLS];
+  return [...(req.readOnly ? all.filter((t) => !WRITE_TOOLS.has(t.name)) : all), ...(o.memory ? MEMORY_TOOLS : []), ...(o.semantic ? SEMANTIC_TOOLS : [])];
 }
 
 /** Tek bir ajan aracını çalıştırır (Live sesli oturumu da aynı araçları kullanır; önizleme modunda düzenlemeler öneridir). */
@@ -521,7 +592,8 @@ async function converse(o: AgentOptions, req: AiRequest, model: string, fetchImp
       { role: "user", parts: [{ text: h.instruction }] },
       { role: "model", parts: [{ text: h.reply }] },
     ]),
-    { role: "user", parts: [{ text: await buildIntro(o, req) }] },
+    // Videolu istek: Gemini YouTube videosunu doğrudan izler (yalnızca bu turda).
+    { role: "user", parts: [...(req.video ? [{ fileData: { fileUri: req.video } }] : []), { text: await buildIntro(o, req) }] },
   ];
   const system = await systemPrompt(o, req);
   const tools = agentTools(o, req);

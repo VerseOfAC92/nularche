@@ -56,6 +56,21 @@ contextBridge.exposeInMainWorld("nularche", {
     ipcRenderer.on("nularche:voice-event", listener);
     return () => ipcRenderer.removeListener("nularche:voice-event", listener);
   },
+  // Mnemon: bildirime tıklanınca hatırlatıcı açılır; Apple Anımsatıcılar eşitlemesi (yalnızca macOS).
+  remindersChanged: () => ipcRenderer.send("nularche:reminders-changed"),
+  remindersAppleStatus: () => invoke("reminders-apple-status"),
+  remindersAppleSet: (enabled: boolean) => invoke("reminders-apple-set", enabled),
+  remindersAppleSync: () => invoke("reminders-apple-sync"),
+  onReminderOpen: (cb: (id: string) => void) => {
+    const listener = (_e: IpcRendererEvent, id: unknown) => typeof id === "string" && cb(id);
+    ipcRenderer.on("nularche:reminder-open", listener);
+    return () => ipcRenderer.removeListener("nularche:reminder-open", listener);
+  },
+  onRemindersSynced: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on("nularche:reminders-synced", listener);
+    return () => ipcRenderer.removeListener("nularche:reminders-synced", listener);
+  },
   aiDownload: (url: string) => invoke("ai-download", url),
   onAiConnected: (cb: (client: unknown) => void) => {
     const listener = (_e: IpcRendererEvent, c: unknown) => cb(c);

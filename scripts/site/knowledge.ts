@@ -244,6 +244,20 @@ export const KNOWLEDGE: Entry[] = [
     en: { q: "Does it work offline?", a: "The desktop app works fully offline, since your notes are files on your computer. Only AI, sync and calendar need a connection." },
     tr: { q: "Çevrimdışı çalışıyor mu?", a: "Masaüstü uygulaması tamamen çevrimdışı çalışır, çünkü notlarınız bilgisayarınızdaki dosyalardır. Yalnızca yapay zekâ, eşitleme ve takvim bağlantı ister." },
   },
+  {
+    id: "video",
+    keys: [["youtube", 2], "video", "scholion", "timestamp", "zaman damgası", "izle", "watch", "lecture", "ders"],
+    en: { q: "Can I take notes on YouTube videos?", a: "Yes. Paste a YouTube link and choose Embed, Scholion or Link. Embeds can be 25–100% wide and aligned so your text flows beside them. Scholion keeps the video in a side column while you write, and ⌘⇧Y adds a timestamp that jumps the video to that moment. Nularche AI can also draft timestamped notes from the video." },
+    tr: { q: "YouTube videolarına not alabilir miyim?", a: "Evet. Bir YouTube bağlantısı yapıştırıp Göm, Scholion ya da Bağlantı'yı seçin. Gömülen video %25–100 genişlikte olabilir ve yaslanınca yazı yanından akar. Scholion videoyu siz yazarken yan sütunda tutar; ⌘⇧Y videoyu o ana saran bir zaman damgası ekler. Nularche AI videodan zaman damgalı notlar da çıkarabilir." },
+    link: { href: readme("whats-new-in-350"), ...more },
+  },
+  {
+    id: "reminders",
+    keys: [["hatırlatıcı", 2], ["reminder", 2], "remind", "hatırlat", "anımsatıcı", "apple reminders", "mnemon", "alarm", "notification", "bildirim"],
+    en: { q: "Does it have reminders?", a: "Yes. Mnemon reminders live on the Calendar page, in notes (/remind) and with Eidolon (\"remind me tomorrow at 9\"). Your system shows a notification when one is due, and on a Mac they can sync both ways with Apple Reminders, so they reach your iPhone too." },
+    tr: { q: "Hatırlatıcı var mı?", a: "Evet. Mnemon hatırlatıcıları Takvim sayfasında, notlarda (/hatırlat) ve Eidolon'da (\"yarın 9'da hatırlat\") kurulur. Zamanı gelince işletim sisteminin bildirimi çıkar; Mac'te Apple Anımsatıcılar ile iki yönlü eşitlenir ve iPhone'unuza da gider." },
+    link: { href: readme("whats-new-in-350"), ...more },
+  },
 ];
 
 /** Balon ilk açılınca önerilen sorular. */

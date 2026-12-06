@@ -15,6 +15,7 @@
 //  - hiçbir dosya sessizce kaybolmaz: uzakta silinen yerel dosya `.nularche/sync-removed/` altına taşınır, yerelde
 //    silinen uzak dosya Drive çöpüne gider.
 
+import { mergeReminderFiles, REMINDERS_FILE } from "./reminders.ts";
 import { createCipheriv, createDecipheriv, createHash, createHmac, pbkdf2, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -111,9 +112,15 @@ const REMOVED_DIR = ".nularche/sync-removed";
  * `.nularche` içinde eşitlenen yollar (izin listesi). Listede olmayan her şey bu bilgisayarda kalır; böylece ileride
  * eklenecek iç kayıtlar da kendiliğinden buluta gitmez.
  */
-const SYNCED_NULARCHE = ["ui.json", "origin.json", "comments/", "epochs/", "snippets/", "annotations/", "anamnesis.json", "hypomnema.json"];
-/** İki tarafta da değiştiğinde anahtar anahtar birleştirilen ayar dosyaları. */
-const MERGEABLE = new Set([".nularche/ui.json"]);
+const SYNCED_NULARCHE = ["ui.json", "origin.json", "comments/", "epochs/", "snippets/", "annotations/", "anamnesis.json", "hypomnema.json", "reminders.json"];
+/**
+ * İki tarafta da değiştiğinde çakışma kopyası yerine birleştirilen dosyalar ve birleştirme kuralları: ayarlar anahtar
+ * anahtar, hatırlatıcılar kayıt kayıt (kural core/src/reminders.ts'te).
+ */
+type Merger = (base: unknown, local: unknown, remote: unknown) => object | null;
+// İlk kullanımda kurulur: hatırlatıcı modülüyle aradaki döngüsel içe aktarma, modül yüklenirken sabitlere dokunmasın.
+let mergers: Map<string, Merger> | null = null;
+const MERGERS = () => (mergers ??= new Map<string, Merger>([[".nularche/ui.json", mergeJson], [REMINDERS_FILE, mergeReminderFiles]]));
 
 /** Eşitlenen yollar: notlar ve ekler ile `.nularche` izin listesi; geçici, sistem ve gizli dosyalar hariç. */
 export function syncable(rel: string): boolean {
@@ -562,14 +569,14 @@ export async function syncOrigin(root: string, api: DriveApi, rootId: string, op
       keep(rel, file.md5, r.md5 ?? "", r.id);
       return;
     }
-    if (MERGEABLE.has(rel) && restoring) {
+    if (MERGERS().has(rel) && restoring) {
       // Geri getirmede ayar dosyası Drive'daki hâline döner (ayar dosyasının çakışma kopyası anlamsızdır).
       await store(rel, theirs);
       keep(rel, md5(theirs), r.md5 ?? "", r.id);
       counts.downloaded++;
       return;
     }
-    if (MERGEABLE.has(rel)) {
+    if (MERGERS().has(rel)) {
       const parse = (b: Uint8Array | string | undefined) => {
         try {
           return b === undefined ? {} : JSON.parse(typeof b === "string" ? b : Buffer.from(b).toString("utf8"));
@@ -577,7 +584,7 @@ export async function syncOrigin(root: string, api: DriveApi, rootId: string, op
           return null;
         }
       };
-      const merged = mergeJson(parse(bases[rel]), parse(await readFile(file.abs)), parse(theirs));
+      const merged = MERGERS().get(rel)!(parse(bases[rel]), parse(await readFile(file.abs)), parse(theirs));
       if (merged) {
         const data = Buffer.from(`${JSON.stringify(merged, null, 2)}\n`);
         await store(rel, data);
@@ -703,7 +710,7 @@ export async function syncOrigin(root: string, api: DriveApi, rootId: string, op
   );
 
   // Birleştirilen ayar dosyalarının eşitlenen hâli bir sonraki birleştirmenin tabanıdır.
-  for (const rel of MERGEABLE) {
+  for (const rel of MERGERS().keys()) {
     if (!state.files[rel]) continue;
     const text = await readFile(path.join(root, ...rel.split("/")), "utf8").catch(() => null);
     if (text !== null && md5(Buffer.from(text)) === state.files[rel].md5) state.bases![rel] = text;

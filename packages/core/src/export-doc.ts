@@ -1,6 +1,7 @@
 // Kelime işlemci biçimleri: bir Node'u RTF (TextEdit, Pages, Word) ya da DOCX (Word, Pages, LibreOffice) olarak üretir.
 // Markdown önce `marked` ile ayrıştırılıp basit bir blok/metin parçası modeline çevrilir; iki yazıcı da bu modeli kullanır.
 
+import { VIDEO_LINE_G } from "./video-embed.ts";
 import { exportBodyOf } from "./manuscript.ts";
 import path from "node:path";
 import { zipSync } from "fflate";
@@ -81,7 +82,7 @@ async function loadImage(store: NodeStore, notePath: string, href: string): Prom
 /** Markdown gövdesini blok modeline çevirir. */
 async function toBlocks(store: NodeStore, notePath: string, body: string): Promise<Block[]> {
   const md = exportableMarkdown(body)
-    .replace(/^@\[youtube\]\(([^)\s]+)\)[ \t]*$/gm, "[$1]($1)")
+    .replace(VIDEO_LINE_G, "[$1]($1)")
     .replace(/^@\[database\]\(([^)\s]+)\)[ \t]*$/gm, "")
     .replace(/^@\[audio\]\(([^)\s]+)\)[ \t]*$/gm, "🔊 [$1]($1)")
     .replace(/^@\[drawing\]\(([^)\s]+)\)[ \t]*$/gm, "![]($1)")

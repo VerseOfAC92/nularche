@@ -15,6 +15,9 @@ import { EmptyState } from "../ui/EmptyState.tsx";
 import { useEscape } from "../useEscape.ts";
 import { errorText, useCalendarStatus } from "./CalendarSync.tsx";
 import { alarmLabel, EventDetail } from "./EventDetail.tsx";
+import { RemindersPanel } from "../reminders/RemindersPanel.tsx";
+import { openReminder, useReminders } from "../reminders/reminders-state.ts";
+import type { Reminder } from "../api.ts";
 import { addDays, calendarEvents, calendarSources, dayStart, eventsOn, eventTime, eventValue, isoDay, layoutDay, weekStart, type CalEvent, type CalSource } from "./calendar-model.ts";
 
 type ViewMode = "month" | "week" | "agenda";
@@ -43,9 +46,22 @@ export function CalendarPage({ nodes, onOpen, onChanged, onToast }: { nodes: Nod
   const visible = useMemo(() => sources.filter((s) => !hidden.includes(s.key)), [sources, hidden]);
   // Vigil otomasyonlarının önümüzdeki çalışmaları da (salt okunur) takvimde görünür.
   const [vigilsRaw] = usePref<unknown>("vigils", []);
-  const events = useMemo(() => [...calendarEvents(nodes, visible, views), ...vigilEvents(cleanVigils(vigilsRaw))], [nodes, visible, views, vigilsRaw]);
-  // Takvim etkinliği ayrıntılarıyla açılır; veritabanı satırı not olarak açılır.
-  const pick = (e: CalEvent) => (e.source.key === VIGIL_SOURCE.key ? (setPref("settingsTab", "automation"), void runCommand("app.settings")) : e.view ? setDetail(e) : onOpen(e.id));
+  // Mnemon: tarihli ve tamamlanmamış hatırlatıcılar da takvimde görünür; panel sağda (açılıp kapatılabilir).
+  const [reminders] = useReminders();
+  const [showReminders, setShowReminders] = usePref<boolean>("calendarReminders", true);
+  const reminderHidden = hidden.includes(REMINDER_SOURCE.key);
+  const events = useMemo(
+    () => [...calendarEvents(nodes, visible, views), ...vigilEvents(cleanVigils(vigilsRaw)), ...(reminderHidden ? [] : reminderEvents(reminders))],
+    [nodes, visible, views, vigilsRaw, reminders, reminderHidden],
+  );
+  // Takvim etkinliği ayrıntılarıyla açılır; veritabanı satırı not olarak açılır; hatırlatıcı kendi penceresinde.
+  const pick = (e: CalEvent) => {
+    if (e.source.key === REMINDER_SOURCE.key) {
+      const r = reminders.find((x) => `rem:${x.id}` === e.id);
+      return r && openReminder({ reminder: r });
+    }
+    return e.source.key === VIGIL_SOURCE.key ? (setPref("settingsTab", "automation"), void runCommand("app.settings")) : e.view ? setDetail(e) : onOpen(e.id);
+  };
   const edit = (e: CalEvent) => {
     const hm = (ms: number) => new Date(ms).toTimeString().slice(0, 5);
     setDetail(null);
@@ -117,15 +133,20 @@ export function CalendarPage({ nodes, onOpen, onChanged, onToast }: { nodes: Nod
               <Icon name="refresh" className={syncing || status.syncing ? "spin" : ""} />
             </button>
           )}
+          <button className={`icon-btn ${showReminders ? "on" : ""}`} onClick={() => setShowReminders(!showReminders)} title={showReminders ? t("rem.panelHide") : t("rem.panelShow")} data-testid="rem-panel-toggle">
+            <Icon name="alarm" />
+          </button>
           <button className="icon-btn" onClick={openSettings} title={t("cal.settings")}>
             <Icon name="settings" />
           </button>
         </div>
       </header>
+      <div className={`cal-body ${showReminders ? "with-reminders" : ""}`}>
+      <div className="cal-main">
 
-      {sources.length > 0 && (
+      {(sources.length > 0 || reminders.length > 0) && (
         <div className="cal-sources">
-          {sources.map((s) => (
+          {[...sources, ...(reminders.some((r) => r.due !== null && !r.done) ? [REMINDER_SOURCE] : [])].map((s) => (
             <button key={s.key} className={`cal-source ${hidden.includes(s.key) ? "off" : ""}`} onClick={() => setHidden(hidden.includes(s.key) ? hidden.filter((k) => k !== s.key) : [...hidden, s.key])} title={s.kind === "local" ? "Nularche" : t(`cal.provider.${s.kind}`)}>
               <span className="cal-dot" style={{ background: s.color }} />
               {s.name}
@@ -135,11 +156,15 @@ export function CalendarPage({ nodes, onOpen, onChanged, onToast }: { nodes: Nod
         </div>
       )}
 
-      {!sources.length && <EmptyState icon="calendar" text={t("cal.noSources")} action={<button className="secondary" onClick={openSettings}>{t("cal.settings")}</button>} />}
+      {!sources.length && !reminders.length && <EmptyState icon="calendar" text={t("cal.noSources")} action={<button className="secondary" onClick={openSettings}>{t("cal.settings")}</button>} />}
 
-      {sources.length > 0 && view === "month" && <MonthView cursor={cursor} today={today} events={events} onOpen={pick} onNew={(day) => setDraft({ date: isoDay(day), allDay: true })} onMore={(day) => (setCursor(day), setView("week"))} />}
-      {sources.length > 0 && view === "week" && <WeekView cursor={cursor} today={today} events={events} onOpen={pick} onNew={(day, hour) => setDraft({ date: isoDay(day), allDay: hour === null, start: hour === null ? undefined : `${String(hour).padStart(2, "0")}:00`, end: hour === null ? undefined : `${String(Math.min(23, hour + 1)).padStart(2, "0")}:00` })} />}
-      {sources.length > 0 && view === "agenda" && <AgendaView from={today} events={events} onOpen={pick} />}
+      {(sources.length > 0 || reminders.length > 0) && view === "month" && <MonthView cursor={cursor} today={today} events={events} onOpen={pick} onNew={(day) => setDraft({ date: isoDay(day), allDay: true })} onMore={(day) => (setCursor(day), setView("week"))} />}
+      {(sources.length > 0 || reminders.length > 0) && view === "week" && <WeekView cursor={cursor} today={today} events={events} onOpen={pick} onNew={(day, hour) => setDraft({ date: isoDay(day), allDay: hour === null, start: hour === null ? undefined : `${String(hour).padStart(2, "0")}:00`, end: hour === null ? undefined : `${String(Math.min(23, hour + 1)).padStart(2, "0")}:00` })} />}
+      {(sources.length > 0 || reminders.length > 0) && view === "agenda" && <AgendaView from={today} events={events} onOpen={pick} />}
+
+      </div>
+      {showReminders && <RemindersPanel reminders={reminders} nodes={nodes} onOpen={onOpen} onToast={onToast} />}
+      </div>
 
       {detail && <EventDetail event={detail} onClose={() => setDetail(null)} onEdit={() => edit(detail)} onDelete={() => remove(detail)} />}
 
@@ -468,6 +493,18 @@ function EventDialog({
 }
 
 /** Vigil'in takvimdeki kaynağı (renkli, salt okunur). */
+const REMINDER_SOURCE: CalSource = { key: "reminders", name: "Mnemon", kind: "local", type: "view", viewId: "reminders", color: "#e5534b" };
+
+/** Tarihli ve tamamlanmamış hatırlatıcılar takvim öğesi olarak (tüm gün olanlar gün başında). */
+function reminderEvents(list: Reminder[]): CalEvent[] {
+  return list
+    .filter((r) => r.due !== null && !r.done)
+    .map((r) => {
+      const start = r.allDay ? dayStart(r.due!) : r.due!;
+      return { id: `rem:${r.id}`, title: `⏰ ${r.title}`, allDay: !!r.allDay, start, end: r.allDay ? start + 86_400_000 - 1 : start + 30 * 60_000, source: REMINDER_SOURCE };
+    });
+}
+
 const VIGIL_SOURCE: CalSource = { key: "vigil", name: "Vigil", kind: "local", type: "view", viewId: "vigil", color: "#a371f7" };
 
 function vigilEvents(vigils: Vigil[]): CalEvent[] {

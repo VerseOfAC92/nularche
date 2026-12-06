@@ -3,6 +3,9 @@
 // Veriler Origin içindeki gizli `.nularche/ai/` klasöründe tutulur (Node taramasına girmez) ve
 // hem uygulama sunucusu hem de AI aracının başlattığı MCP sunucusu tarafından okunup yazılır.
 
+import { ReminderStore } from "./reminders.ts";
+import type { ReminderRepeat } from "./reminder-time.ts";
+import { youtubeId } from "./video-embed.ts";
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -45,7 +48,7 @@ export type AiRequestStatus = "pending" | "received" | "done" | "failed";
  */
 export interface AiProposal {
   id: string;
-  kind: "update" | "append" | "rearrange" | "create";
+  kind: "update" | "append" | "rearrange" | "create" | "reminder";
   /** Değişen not (oluşturmada yok). */
   nodeId?: string;
   /** Notun şu anki başlığı (oluşturmada yeni notun başlığı). */
@@ -60,6 +63,8 @@ export interface AiProposal {
   baseRevision?: string;
   status: "pending" | "applied" | "discarded" | "stale";
   resolvedAt?: number;
+  /** Hatırlatıcı önerisi (kind "reminder"): uygulanınca Mnemon'a eklenir. */
+  reminder?: { title: string; notes?: string; due: number | null; allDay?: boolean; repeat?: ReminderRepeat; nodeId?: string };
 }
 
 /** Nularche AI'nın hatırlamak istediği bilgi: kullanıcı onaylarsa Hypomnema'ya eklenir. */
@@ -110,6 +115,8 @@ export interface AiRequest {
   proposals?: AiProposal[];
   memoryProposals?: AiMemoryProposal[];
   /** Sesle verilen istek (cevap ayrıca seslendirilir). */
+  /** İsteğe eklenen YouTube videosu (Gemini videoyu izler); her zaman youtube.com/watch?v=… biçiminde. */
+  video?: string;
   voice?: boolean;
 }
 
@@ -183,6 +190,7 @@ export class AiActivity {
     thread?: string;
     preview?: boolean;
     voice?: boolean;
+    video?: string;
   }): Promise<AiRequest> {
     const label = input.label.trim().slice(0, 120);
     const instruction = input.instruction.trim().slice(0, 20_000);
@@ -201,6 +209,7 @@ export class AiActivity {
       ...(input.thread && /^[\w-]{1,64}$/.test(input.thread) ? { thread: input.thread } : {}),
       ...(input.preview ? { preview: true, proposals: [], memoryProposals: [] } : {}),
       ...(input.voice ? { voice: true } : {}),
+      ...(input.video && youtubeId(input.video) ? { video: `https://www.youtube.com/watch?v=${youtubeId(input.video)}` } : {}),
       status: "pending",
       changes: [],
     };
@@ -290,6 +299,16 @@ export class AiActivity {
     return proposal;
   }
 
+  /** Hatırlatıcı önerisi (yalnızca önizleme modundaki isteklere): kullanıcı uygularsa Mnemon'a eklenir. */
+  async addReminderProposal(requestId: string, reminder: NonNullable<AiProposal["reminder"]>, summary: string): Promise<AiProposal> {
+    const req = await this.getRequest(requestId);
+    if (!req.preview) throw new NodeError("invalid", "ai_read_only");
+    const proposal: AiProposal = { id: randomUUID().slice(0, 12), kind: "reminder", title: reminder.title, before: "", after: summary.slice(0, 500), reminder, status: "pending" };
+    req.proposals = [...(req.proposals ?? []), proposal];
+    await this.save(req);
+    return proposal;
+  }
+
   async addMemoryProposal(requestId: string, text: string, category: string): Promise<AiMemoryProposal> {
     const req = await this.getRequest(requestId);
     const m: AiMemoryProposal = { id: randomUUID().slice(0, 12), text: text.replace(/\s+/g, " ").trim().slice(0, 500), category, status: "pending" };
@@ -318,6 +337,14 @@ export class AiActivity {
     if (!p) throw new NodeError("not_found", "proposal_not_found");
     if (p.status !== "pending") return { proposal: p, nodeId: p.nodeId };
     let nodeId = p.nodeId;
+    if (p.kind === "reminder") {
+      if (!p.reminder) throw new NodeError("invalid", "proposal_not_found");
+      await new ReminderStore(store.root).add(p.reminder);
+      p.status = "applied";
+      p.resolvedAt = Date.now();
+      await this.save(req);
+      return { proposal: p, nodeId: p.reminder.nodeId };
+    }
     if (p.kind === "create") {
       const parent = p.parentNodeId === "shadow" || p.parentNodeId === undefined ? SHADOW_TARGET : p.parentNodeId;
       const created = await store.create({ title: p.title, body: p.after, parentNodeId: parent });

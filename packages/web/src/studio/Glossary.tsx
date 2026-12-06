@@ -65,6 +65,8 @@ export const GLOSSARY: { group: StringKey; terms: Term[] }[] = [
       ["Eidolon", "mood-smile", "gloss.eidolon"],
       ["Hypomnema", "brain", "gloss.hypomnema"],
       ["Prooimion", "sun", "gloss.prooimion"],
+      ["Scholion", "brand-youtube", "gloss.scholion"],
+      ["Mnemon", "alarm", "gloss.mnemon"],
     ],
   },
 ];

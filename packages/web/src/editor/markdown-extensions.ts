@@ -2,7 +2,7 @@
 // Hepsi başka Markdown araçlarında da okunabilir kalacak biçimler seçildi:
 //   Callout      → GitHub uyarısı:      > [!NOTE] …
 //   Açılır blok  → HTML:                <details><summary>…</summary> … </details>
-//   YouTube      → tek satır:            @[youtube](https://…)
+//   YouTube      → tek satır:            @[youtube](https://…){…}  (editor/video/VideoNode.tsx)
 //   Metin rengi  → HTML:                <span style="color: …">…</span>
 //   Tablo genişliği → görünmez yorum:   <!-- nularche-table widths=120,200,0 --> (GFM tablosunun hemen önünde)
 
@@ -10,7 +10,6 @@ import { mergeAttributes, Node, type MarkdownLexerConfiguration, type MarkdownTo
 import { Details, DetailsContent, DetailsSummary } from "@tiptap/extension-details";
 import { Table } from "@tiptap/extension-table";
 import { TextStyle } from "@tiptap/extension-text-style";
-import Youtube from "@tiptap/extension-youtube";
 import { CALLOUT_KINDS, calloutTone, type CalloutKind } from "../../../core/src/note-text.ts";
 
 type AnyNode = { attrs?: Record<string, unknown>; content?: unknown };
@@ -158,20 +157,6 @@ export const MdDetailsSummary = DetailsSummary.extend({
 
 export const MdDetailsContent = DetailsContent.extend({
   renderMarkdown: (node: AnyNode, h: any) => h.renderChildren(childrenOf(node), "\n\n"),
-});
-
-export const MdYoutube = Youtube.extend({
-  markdownTokenizer: {
-    name: "youtube",
-    level: "block",
-    start: (src: string) => src.indexOf("@[youtube]("),
-    tokenize(src: string) {
-      const m = /^@\[youtube\]\(([^)\s]+)\)[ \t]*(?:\n|$)/.exec(src);
-      return m ? { type: "youtube", raw: m[0], src: m[1] } : undefined;
-    },
-  },
-  parseMarkdown: (token: MarkdownToken, h: any) => h.createNode("youtube", { src: (token as { src?: string }).src }),
-  renderMarkdown: (node: AnyNode) => `@[youtube](${String(node.attrs?.src ?? "")})`,
 });
 
 export const MdTextStyle = TextStyle.extend({
