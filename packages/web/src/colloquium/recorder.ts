@@ -243,14 +243,17 @@ export async function startRecording(meetingId: string, title: string, opts: { s
   emit({ ...initial(), phase: "starting", meetingId, title });
   let mic: MediaStream;
   try {
-    mic = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+    // Uçtan uca testler sistem mikrofon iznine takılmasın diye yapay bir ses kaynağı verebilir.
+    const testMic = (window as unknown as { nularcheTestMic?: () => MediaStream }).nularcheTestMic;
+    mic = testMic ? testMic() : await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
   } catch {
     emit({ ...initial(), error: "mic" });
     return { ok: false, error: "mic" };
   }
   const sys = opts.system ? await systemStream() : null;
   const ctx = new AudioContext();
-  await ctx.resume().catch(() => undefined);
+  // Kullanıcı etkileşimi süresi dolmuşsa resume beklemede kalabilir; kayıt yine başlar (bağlam etkileşimle açılır).
+  await Promise.race([ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 1500))]);
   const dest = ctx.createMediaStreamDestination();
   const micSrc = ctx.createMediaStreamSource(mic);
   const micAn = ctx.createAnalyser();

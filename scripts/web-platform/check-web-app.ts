@@ -30,11 +30,18 @@ const cal = await startFakeGoogleCalendar("deneme@example.com");
 // Sahte Gemini: model listesi ve her isteğe kısa bir metin cevap; gelen anahtar kaydedilir.
 const geminiKeys: string[] = [];
 const gemini: Server = createServer(async (req, res) => {
-  for await (const _ of req);
+  let raw = "";
+  for await (const c of req) raw += c;
   geminiKeys.push(String(req.headers["x-goog-api-key"] ?? ""));
   res.setHeader("content-type", "application/json");
   if (req.url?.startsWith("/models?")) return res.end(JSON.stringify({ models: [{ name: "models/gemini-test-flash", supportedGenerationMethods: ["generateContent"] }] }));
-  res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "Webden Gemini cevabı." }] }, finishReason: "STOP" }] }));
+  // Colloquium: bölüm dökümü ve notu toparlama (yapılandırılmış JSON).
+  const reply = raw.includes("meeting recording")
+    ? "[0:01] Ayşe: Webden döküm."
+    : raw.includes("meeting note")
+      ? JSON.stringify({ summary: "### Özet\n\n- Webden toparlandı", actions: [{ text: "Webden iş" }], email: { subject: "Web özeti", body: "Merhaba" } })
+      : "Webden Gemini cevabı.";
+  res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: reply }] }, finishReason: "STOP" }] }));
 });
 await new Promise<void>((r) => gemini.listen(0, "127.0.0.1", () => r()));
 const geminiUrl = `http://127.0.0.1:${(gemini.address() as { port: number }).port}`;
@@ -232,6 +239,48 @@ try {
     await page.getByTestId("reminders-panel").getByText("Webden hatırlatıcı").waitFor({ timeout: 10_000 });
     check(true, "hatırlatıcı web'de oluşturuldu ve Takvim panelinde görünüyor");
     if (shots) await page.screenshot({ path: path.join(shots, "7c-mnemon.png") });
+
+    // Colloquium web'de: toplantı notu Origin'e yazılır, sahte mikrofonla kaydedilir (bilgisayar sesi kapalı), bölüm
+    // tarayıcıda Gemini ile yazıya dökülür ve not toparlanınca takip e-postası kartı görünür.
+    const meetingId = await page.evaluate(async () => {
+      const r = await fetch("/api/colloquium/meetings", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "Web toplantısı", start: Date.now(), lang: "tr" }) });
+      return ((await r.json()) as { note: { id: string } }).note.id;
+    });
+    await page.evaluate((id) => (location.hash = id), meetingId);
+    await page.getByTestId("col-bar").waitFor({ timeout: 10_000 });
+    const sysBox = page.getByTestId("col-bar").locator("input[type=checkbox]");
+    if (await sysBox.count()) await sysBox.uncheck();
+    // Sistem mikrofon izni (macOS) beklemesin: yapay ses kaynağı.
+    await page.evaluate(() => {
+      (window as unknown as { nularcheTestMic: () => MediaStream }).nularcheTestMic = () => {
+        const ac = new AudioContext();
+        const osc = ac.createOscillator();
+        const out = ac.createMediaStreamDestination();
+        osc.connect(out);
+        osc.start();
+        return out.stream;
+      };
+    });
+    await page.getByTestId("col-start").click();
+    await page.getByTestId("col-privacy-ok").click();
+    await page.getByTestId("col-stop").waitFor({ timeout: 10_000 });
+    await page.waitForTimeout(2500);
+    await page.getByTestId("col-stop").click();
+    await page.getByTestId("col-segments").getByText(/1\/1/).waitFor({ timeout: 30_000 });
+    const tr = await page.evaluate(async (id) => {
+      const n = (await (await fetch(`/api/nodes/${id}`)).json()) as { meeting: { transcript: string } };
+      return ((await (await fetch(`/api/nodes/${n.meeting.transcript}`)).json()) as { body: string }).body;
+    }, meetingId);
+    check(tr.includes("**[0:01] Ayşe:** Webden döküm.") && tr.includes("@[audio](Attachments/"), "toplantı web'de kaydedildi ve bölüm yazıya döküldü");
+    await page.getByTestId("nai-email").waitFor({ timeout: 20_000 });
+    check(true, "toplantı notu web'de toparlandı (önizleme ve takip e-postası)");
+    if (shots) await page.screenshot({ path: path.join(shots, "7d-colloquium.png") });
+    await page.locator(".nai-panel .icon-btn").last().click().catch(() => undefined);
+    await page.getByText("Ayarlar", { exact: true }).first().click();
+    await page.getByRole("tab", { name: "Toplantılar" }).click();
+    await page.getByTestId("col-retention").waitFor({ timeout: 5000 });
+    check((await page.getByText("Grapheus yalnızca masaüstü uygulamasında çalışır.").count()) === 1, "Ayarlar → Toplantılar web'de açılıyor (Grapheus yalnızca masaüstü)");
+    await page.keyboard.press("Escape");
 
     // Web'de yeni not: arayüzün kullandığı API ile.
     const created = await page.evaluate(async () => {

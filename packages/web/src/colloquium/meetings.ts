@@ -6,6 +6,7 @@ import { api, errorMessage, type MeetingPerson, type NodeMeta } from "../api.ts"
 import { autoBridge, type CachedEvent, type MeetingAudioRef } from "../desktop.ts";
 import { getLang, locale, t } from "../i18n/index.ts";
 import { getPref, setPref } from "../prefs.ts";
+import { currentThread } from "../ai/NularcheAI.tsx";
 import { MEETING_TEMPLATES, parseTemplates, seriesKey, templateName, type MeetingTemplate, type Term } from "../../../core/src/colloquium.ts";
 
 export const lang = (): "tr" | "en" => (getLang() === "en" ? "en" : "tr");
@@ -91,12 +92,7 @@ function rememberPlaces(res: { parentNodeId: string; peopleParentId?: string }) 
 /** Toplantı notunu toparlar; sonuç Nularche AI penceresinde önizleme olarak açılır. */
 export async function enhanceMeeting(meetingId: string, templateId?: string | null): Promise<{ ok: boolean; error?: string }> {
   if (!autoBridge) return { ok: false, error: t("col.needsAuto") };
-  let thread: string | undefined;
-  try {
-    thread = localStorage.getItem("nlc-nai-thread") ?? undefined;
-  } catch {
-    // konuşma yok: istek yine de listede
-  }
+  const thread = currentThread() ?? undefined;
   const res = await autoBridge.meetingEnhance(meetingId, templateId ?? null, noteLanguage(), thread).catch((e) => ({ ok: false, error: errorMessage(e), needsAuto: false, requestId: undefined }));
   if (res.requestId) window.dispatchEvent(new CustomEvent("nularche:ai-show", { detail: { requestId: res.requestId } }));
   if (res.ok) return { ok: true };

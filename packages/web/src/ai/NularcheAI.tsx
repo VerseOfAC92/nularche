@@ -59,6 +59,10 @@ function loadThread(): string {
   }
   return newThread();
 }
+/** Açık konuşma: toplantı notu toparlama gibi pencere dışından başlayan istekler bu konuşmada görünsün. */
+let activeThread: string | null = null;
+export const currentThread = (): string | null => activeThread;
+
 function saveThread(id: string): void {
   try {
     localStorage.setItem("nlc-nai-thread", id);
@@ -164,6 +168,7 @@ export function NularcheAI({
   const [assistantName] = usePref<string>("eidolonName", "");
   const name = assistantName.trim() || "Nularche AI";
   const [thread, setThread] = useState(loadThread);
+  activeThread = thread;
   const panelRef = useRef<HTMLDivElement>(null);
   const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
   const [voiceName] = usePref<string>("eidolonVoice", "Puck");

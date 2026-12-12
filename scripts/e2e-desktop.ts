@@ -32,6 +32,7 @@ if (shots) await mkdir(shots, { recursive: true });
 
 // Sahte Gemini sunucusu: model listesi + önce update_node çağrısı, sonra metin cevap.
 let geminiCalls = 0;
+const colloquiumCalls: string[] = [];
 const systems: string[] = [];
 const gemini = createServer(async (req, res) => {
   let raw = "";
@@ -52,8 +53,23 @@ const gemini = createServer(async (req, res) => {
     res.statusCode = 503;
     return res.end(JSON.stringify({ error: { message: "This model is currently experiencing high demand." } }));
   }
-  geminiCalls++;
   const body = JSON.parse(raw);
+  // Colloquium: bölüm dökümü ve notu toparlama (sayılmaz; yukarıdaki AI adımı yalnızca kendi çağrılarını sayar).
+  const lastText: string = body.contents?.[0]?.parts?.at(-1)?.text ?? "";
+  if (lastText.includes("meeting recording")) {
+    colloquiumCalls.push("segment");
+    return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "[0:01] Ayşe: Bütçeyi onaylıyoruz." }] }, finishReason: "STOP" }] }));
+  }
+  if (lastText.includes("meeting note")) {
+    colloquiumCalls.push("enhance");
+    const json = { summary: "### Özet\n\n- Bütçe onaylandı (0:01)", actions: [{ text: "Teklifi gönder", owner: "Ayşe" }], email: { subject: "Toplantı özeti", body: "Merhaba, teşekkürler." } };
+    return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(json) }] }, finishReason: "STOP" }] }));
+  }
+  if (lastText.includes("preparation brief")) {
+    colloquiumCalls.push("brief");
+    return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "### Hazırlık\n\n- Geçen sefer bütçe konuşuldu." }] }, finishReason: "STOP" }] }));
+  }
+  geminiCalls++;
   systems.push(body.systemInstruction?.parts?.[0]?.text ?? "");
   const text: string = body.contents[0].parts[0].text;
   if (body.contents.length === 1) {
@@ -331,6 +347,71 @@ try {
     if (!alerted) await page.waitForTimeout(300);
   }
   assert.ok(alerted, "zamanı geçen hatırlatıcı ana süreçte bildirilmedi");
+
+  // Colloquium: Prodromos'tan toplantı notu (katılımcılar → kişi sayfaları), gizlilik bilgilendirmesi, sahte mikrofonla
+  // kayıt, kayıt dışı işareti, bitirince son bölümün dökümü ve notun kendiliğinden toparlanması (önizleme → uygula),
+  // takip e-postası kartı; Epode "/" menüsü; Grapheus kısayolu ana süreçte kaydedilir.
+  const start = Date.now() + 8 * 60_000;
+  await page.evaluate((st) => {
+    const event = { id: "e2e-ev1", title: "Bütçe toplantısı", when: { allDay: false, start: st, end: st + 3_600_000 }, url: "https://meet.google.com/abc-defg-hij", attendees: [{ name: "Ben", email: "me@x.com", status: "accepted", self: true }, { name: "Ayşe Yılmaz", email: "ayse@x.com", status: "accepted" }] };
+    window.dispatchEvent(new CustomEvent("nularche:prodromos", { detail: { event } }));
+  }, start);
+  await page.getByTestId("pro-dialog").waitFor({ timeout: 5000 });
+  await page.getByTestId("pro-dialog").getByText("Ayşe Yılmaz").waitFor();
+  await page.getByTestId("pro-open").click();
+  await page.getByTestId("col-bar").waitFor({ timeout: 10_000 });
+  const meetingId = await page.evaluate(() => location.hash.replace(/^#/, ""));
+  const meeting = await page.evaluate(async (i) => (await (await fetch(`/api/nodes/${i}`)).json()) as { body: string; meeting: { transcript: string; attendees: { email: string }[] } }, meetingId);
+  assert.ok(meeting.body.includes("[[Ayşe Yılmaz]]"), "katılımcı satırı yazılmadı");
+  assert.deepEqual(meeting.meeting.attendees.map((a) => a.email), ["ayse@x.com"]);
+  const all = await page.evaluate(async () => ((await (await fetch("/api/nodes")).json()) as { nodes: { title: string; person?: object; meeting?: { folder?: boolean } }[] }).nodes);
+  assert.ok(all.some((n) => n.person && n.title === "Ayşe Yılmaz"), "kişi sayfası açılmadı");
+  assert.ok(all.some((n) => n.title === "Toplantılar"), "Toplantılar Arche'si yok");
+  // Bilgisayar sesi testte kapalı (ekran kaydı izni istenmesin).
+  await page.getByTestId("col-bar").locator("input[type=checkbox]").uncheck();
+  // Test Electron'unun sistem mikrofon izni yoktur (izin penceresi beklerdi): yapay ses kaynağı verilir.
+  await page.evaluate(() => {
+    (window as unknown as { nularcheTestMic: () => MediaStream }).nularcheTestMic = () => {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const out = ctx.createMediaStreamDestination();
+      osc.connect(out);
+      osc.start();
+      return out.stream;
+    };
+  });
+  await page.getByTestId("col-start").click();
+  await page.getByTestId("col-privacy-ok").click();
+  await page.getByTestId("col-pause").waitFor({ timeout: 10_000 }).catch(async (e) => {
+    console.error("Colloquium çubuğu:", await page.getByTestId("col-bar").innerText());
+    throw e;
+  });
+  await page.waitForTimeout(2200);
+  await page.getByTestId("col-offrecord").click();
+  await page.getByTestId("col-resume").click();
+  await page.waitForTimeout(800);
+  await shot("16d-colloquium");
+  await page.getByTestId("col-stop").click();
+  await page.getByTestId("col-segments").getByText(/1\/1/).waitFor({ timeout: 20_000 });
+  const transcript = await bodyOf(meeting.meeting.transcript);
+  assert.ok(transcript.includes("**[0:01] Ayşe:** Bütçeyi onaylıyoruz."), `döküm yazılmadı: ${transcript}`);
+  assert.ok(transcript.includes("Kayıt dışı ·") && transcript.includes("@[audio](Attachments/"), "kayıt dışı işareti ya da ses satırı yok");
+  // Kayıt bitince not kendiliğinden toparlanır: Eidolon önizlemesi, hatırlatıcı önerisi ve takip e-postası.
+  await page.getByTestId("nai-email").waitFor({ timeout: 20_000 });
+  assert.ok(colloquiumCalls.includes("segment") && colloquiumCalls.includes("enhance"), `Colloquium çağrıları: ${colloquiumCalls}`);
+  await page.getByTestId("nai-proposal").filter({ hasText: "Bütçe toplantısı" }).getByTestId("nai-apply").click();
+  await page.waitForFunction(async (i) => ((await (await fetch(`/api/nodes/${i}`)).json()).body as string).startsWith("> [!eidolon]"), meetingId, { timeout: 5000 });
+  await page.locator(".ProseMirror div[data-callout][data-type='eidolon']").waitFor({ timeout: 5000 });
+  await shot("16e-toparlanmis");
+  // Epode: "/" ile kayıtlı istekler listelenir.
+  await page.locator(".nai-input textarea").fill("/Karar");
+  await page.getByTestId("nai-slash").getByText("Kararlar ve sorumlular").waitFor({ timeout: 3000 });
+  await page.locator(".nai-input textarea").fill("");
+  await page.locator(".nai-panel .icon-btn").last().click();
+  // Grapheus: kısayol ana süreçte kaydedilir ve bırakılır.
+  const gra = await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: true, shortcut: "Alt+Shift+F9", clean: true, paste: false, keepHistory: false }));
+  assert.equal(gra.ok, true);
+  await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: false, shortcut: "Alt+Shift+F9" }));
   await page.evaluate((h) => (location.hash = h), backTo);
   await page.locator(".editor .ProseMirror").first().waitFor({ timeout: 10_000 });
 
