@@ -73,6 +73,7 @@ export const NODE_ERROR_TEXT = {
   reminder_empty: { tr: () => "Hatırlatıcının bir başlığı olmalı.", en: () => "A reminder needs a title." },
   reminder_bad_date: { tr: () => "Hatırlatıcının tarihi geçersiz.", en: () => "The reminder's date isn't valid." },
   reminder_not_found: { tr: () => "Hatırlatıcı bulunamadı.", en: () => "The reminder wasn't found." },
+  meeting_invalid: { tr: () => "Bu not bir toplantı notu değil ya da toplantı bilgileri okunamadı.", en: () => "This isn't a meeting note, or its meeting details can't be read." },
   reminders_full: { tr: () => "En fazla 5000 hatırlatıcı olabilir; önce tamamlananları silin.", en: () => "There can be at most 5,000 reminders; delete completed ones first." },
   proposal_not_found: { tr: () => "Önerilen değişiklik bulunamadı.", en: () => "The proposed change wasn't found." },
   proposal_stale: {

@@ -35,6 +35,8 @@ export interface EventPerson {
 export interface EventAttendee extends EventPerson {
   status: AttendeeStatus;
   organizer?: boolean;
+  /** Takvim hesabının sahibi (Google `self`); toplantı notlarında kişi sayfası açılmaz. */
+  self?: boolean;
 }
 
 /** Etkinliğin takvim ekranında gösterilen ayrıntıları; sağlayıcı ne bildiriyorsa o (bilinmeyen alan yoktur). */
@@ -47,6 +49,9 @@ export interface EventDetails {
   attendees?: EventAttendee[];
   /** Hatırlatmalar: başlangıçtan kaç dakika önce. */
   alarms?: number[];
+  /** Yinelenen etkinliğin dizisi (Google `recurringEventId` ya da dizinin kendi id'si, CalDAV `UID`): aynı dizinin
+   *  örnekleri aynı değeri taşır (toplantı notlarının ortak klasörü için). */
+  series?: string;
 }
 
 export interface CalendarEvent extends EventDetails {
@@ -507,7 +512,7 @@ function parseDetails(raw: Record<string, unknown>): EventDetails {
         const p = parsePerson(a);
         if (!p || !isObj(a)) return [];
         const status = STATUSES.includes(a.status as AttendeeStatus) ? (a.status as AttendeeStatus) : "needs-action";
-        return [{ ...p, status, ...(a.organizer === true ? { organizer: true } : {}) }];
+        return [{ ...p, status, ...(a.organizer === true ? { organizer: true } : {}), ...(a.self === true ? { self: true } : {}) }];
       })
     : [];
   const alarms = Array.isArray(raw.alarms) ? raw.alarms.filter((m): m is number => typeof m === "number" && Number.isFinite(m)) : [];
@@ -519,6 +524,7 @@ function parseDetails(raw: Record<string, unknown>): EventDetails {
     ...(organizer ? { organizer } : {}),
     ...(attendees.length ? { attendees } : {}),
     ...(alarms.length ? { alarms } : {}),
+    ...(str(raw.series) ? { series: (raw.series as string).slice(0, 512) } : {}),
   };
 }
 

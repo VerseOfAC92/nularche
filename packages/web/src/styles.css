@@ -2123,3 +2123,82 @@ button.status-pill:hover { color: var(--nlc-text-primary); border-color: var(--n
   .rem-panel { width: auto; position: static; max-height: none; }
 }
 .nai-reminder-summary { margin: 6px 10px 8px; font-size: 13.5px; }
+
+/* --- Colloquium (toplantı notları) ----------------------------------------------------------------------------- */
+.col-bar { border: 1px solid var(--nlc-border-subtle); border-radius: 12px; background: var(--nlc-bg-surface, var(--nlc-bg-elevated)); padding: 8px 10px; margin: 6px 0 14px; display: flex; flex-direction: column; gap: 6px; }
+.col-bar.live { border-color: color-mix(in srgb, #e5534b 55%, var(--nlc-border-subtle)); box-shadow: 0 0 0 3px color-mix(in srgb, #e5534b 12%, transparent); }
+.col-bar.offrecord, .col-bar.paused { border-color: var(--nlc-border-subtle); box-shadow: none; }
+.col-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; min-width: 0; }
+.col-sub { gap: 10px; padding-left: 2px; }
+.col-badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; letter-spacing: 0.02em; color: var(--nlc-accent-primary); padding: 2px 8px; border-radius: 999px; background: color-mix(in srgb, var(--nlc-accent-primary) 12%, transparent); }
+.col-dot { width: 10px; height: 10px; border-radius: 50%; background: #e5534b; flex-shrink: 0; animation: col-pulse 1.4s ease-in-out infinite; }
+.col-dot.paused, .col-dot.offrecord, .col-dot.stopping, .col-dot.starting { animation: none; background: var(--nlc-text-secondary); }
+@keyframes col-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .col-dot { animation: none; } }
+.col-time { font-variant-numeric: tabular-nums; font-weight: 600; font-size: 14px; }
+.col-meter { display: inline-flex; align-items: center; gap: 4px; color: var(--nlc-text-secondary); }
+.col-meter-bar { width: 54px; height: 6px; border-radius: 3px; background: var(--nlc-hover); overflow: hidden; }
+.col-meter-bar > span { display: block; height: 100%; background: var(--nlc-ok, #3fb950); transition: width 90ms linear; }
+.col-meter.off { opacity: 0.4; }
+.col-template { max-width: 190px; }
+.col-bar .danger-ish { background: #e5534b; border-color: #e5534b; color: #fff; }
+.link-btn { background: none; border: 0; padding: 0; color: var(--nlc-accent-primary); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; font: inherit; }
+.col-dock { position: fixed; right: 92px; bottom: 22px; z-index: 40; display: flex; align-items: center; gap: 2px; padding: 4px 6px 4px 4px; border-radius: 999px; background: var(--nlc-bg-elevated); border: 1px solid color-mix(in srgb, #e5534b 45%, var(--nlc-border-subtle)); box-shadow: var(--nlc-shadow-pop); }
+.col-dock-main { display: flex; align-items: center; gap: 8px; padding: 4px 10px; border-radius: 999px; max-width: 260px; }
+.col-dock-main:hover { background: var(--nlc-hover); }
+.col-dock-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; }
+.col-privacy-list { margin: 4px 0 6px; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; line-height: 1.45; font-size: 14px; }
+.col-templates, .epode-list { display: flex; flex-direction: column; gap: 6px; }
+.col-template-row { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--nlc-hover); min-width: 0; }
+.col-template-row .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.col-template-form { display: flex; flex-direction: column; gap: 6px; }
+.ono-terms { width: 100%; font-family: var(--nlc-mono); font-size: 13px; }
+.cal-detail-meeting { display: flex; gap: 8px; flex-wrap: wrap; padding: 4px 18px 2px; }
+
+/* Yapay zekânın yazdığı toplantı notu: kullanıcının kendi notlarından ayrı görünür. */
+.ProseMirror div[data-callout][data-type="eidolon"] { border-left-color: var(--nlc-accent-primary); background: color-mix(in srgb, var(--nlc-accent-primary) 6%, var(--nlc-bg-elevated)); --callout-tone: var(--nlc-accent-primary); }
+.ProseMirror div[data-callout][data-type="eidolon"] .callout-title { color: var(--nlc-accent-primary); }
+
+/* Prodromos */
+.pro-dialog { width: min(680px, 94vw); max-height: 86vh; display: flex; flex-direction: column; }
+.pro-dialog header h2 { margin: 2px 0; }
+.pro-kicker { margin: 0; font-size: 12px; font-weight: 600; color: var(--nlc-accent-primary); display: flex; align-items: center; gap: 5px; text-transform: uppercase; letter-spacing: 0.06em; }
+.pro-body { overflow-y: auto; display: flex; flex-direction: column; gap: 14px; padding: 4px 2px 10px; }
+.pro-body h4 { margin: 0 0 6px; font-size: 13px; color: var(--nlc-text-secondary); text-transform: uppercase; letter-spacing: 0.04em; display: flex; align-items: center; gap: 6px; }
+.pro-people { display: flex; flex-wrap: wrap; gap: 6px; }
+.pro-meeting { padding: 8px 10px; border-radius: 10px; background: var(--nlc-hover); margin-bottom: 6px; }
+.pro-summary { font-size: 13px; margin-top: 4px; }
+.pro-summary ul, .pro-ai ul { margin: 4px 0; padding-left: 18px; }
+.pro-summary h3 { font-size: 13px; margin: 6px 0 2px; }
+.pro-todos { margin: 4px 0 0; padding-left: 4px; list-style: none; font-size: 13px; }
+.pro-ai { border: 1px solid color-mix(in srgb, var(--nlc-accent-primary) 40%, var(--nlc-border-subtle)); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.pro-ai h3 { font-size: 14px; margin: 8px 0 2px; }
+
+/* Prosopon */
+.person-panel { border: 1px solid var(--nlc-border-subtle); border-radius: 12px; padding: 10px 12px; margin: 6px 0 14px; background: var(--nlc-bg-surface, var(--nlc-bg-elevated)); }
+.person-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 6px; }
+.person-cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; }
+.person-cols h4 { margin: 4px 0; font-size: 13px; color: var(--nlc-text-secondary); }
+.person-cols ul { margin: 0; padding-left: 16px; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+
+/* Epode ve takip e-postası (Nularche AI) */
+.nai-epodes button .nai-act-icon { color: var(--nlc-accent-primary); }
+.nai-input { position: relative; }
+.nai-slash { position: absolute; left: 0; right: 0; bottom: calc(100% + 6px); z-index: 5; background: var(--nlc-bg-elevated); border: 1px solid var(--nlc-border-subtle); border-radius: 10px; box-shadow: var(--nlc-shadow-pop); padding: 4px; display: flex; flex-direction: column; max-height: 260px; overflow-y: auto; }
+.nai-slash button { display: flex; align-items: center; gap: 6px; text-align: left; padding: 6px 8px; border-radius: 8px; font-size: 13px; min-width: 0; }
+.nai-slash button .muted { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.nai-slash button.on, .nai-slash button:hover { background: var(--nlc-hover); }
+.nai-email-body { padding: 0 10px 4px; }
+.nai-email-body pre { white-space: pre-wrap; font-family: inherit; font-size: 13px; margin: 4px 0; max-height: 220px; overflow: auto; }
+.nai-email a.button { display: inline-flex; align-items: center; gap: 6px; text-decoration: none; }
+
+/* Grapheus */
+.gra-history { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.gra-item { display: flex; align-items: center; gap: 8px; font-size: 13px; min-width: 0; }
+.gra-item .ellipsis { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.grapheus-window, html.grapheus-window body, html.grapheus-window #root { background: transparent !important; overflow: hidden; }
+.grapheus-pill { position: fixed; inset: 6px; display: flex; align-items: center; gap: 10px; padding: 0 14px 0 10px; border-radius: 999px; background: rgba(18, 20, 24, 0.92); color: #f2f4f7; border: 1px solid rgba(255, 255, 255, 0.14); font-size: 14px; -webkit-app-region: drag; }
+.grapheus-pill button { -webkit-app-region: no-drag; color: inherit; }
+.grapheus-orb { width: 32px; height: 32px; border-radius: 50%; display: grid; place-items: center; background: radial-gradient(circle, #4fd1c5 0%, #2f81f7 70%); color: #fff; transition: transform 80ms linear; flex-shrink: 0; }
+.grapheus-pill.working .grapheus-orb { animation: col-pulse 1s ease-in-out infinite; }
+.grapheus-text { flex: 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

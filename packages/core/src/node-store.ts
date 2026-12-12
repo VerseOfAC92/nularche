@@ -28,6 +28,7 @@ export { parseNodeFile, revisionOf, serializeNodeFile, slugify } from "./node-fi
 
 export { NodeError, type NodeErrorCode } from "./errors.ts";
 import { NodeError } from "./errors.ts";
+import { parseMeetingFields, parsePersonFields, type MeetingFields, type PersonFields } from "./colloquium.ts";
 
 export type LayoutMode = "stream" | "canvas" | "manuscript" | "outline" | "cards" | "wiki" | "whiteboard";
 export const LAYOUT_MODES: readonly LayoutMode[] = ["stream", "canvas", "manuscript", "outline", "cards", "wiki", "whiteboard"];
@@ -84,6 +85,10 @@ export interface PageFields {
    * ve not Arche klasöründe düz durur (ağaç yapısı yalnızca zarfta). Zarfı yalnızca arayüz açar (web/src/crypta.ts).
    */
   sealed?: string;
+  /** Colloquium: toplantı notu ya da yinelenen toplantının klasörü (bkz. colloquium.ts). */
+  meeting?: MeetingFields;
+  /** Prosopon: kişi sayfası (toplantı katılımcısı). */
+  person?: PersonFields;
 }
 
 export interface ArcheLockFields {
@@ -133,6 +138,8 @@ export const PAGE_FIELD_KEYS = [
   "titleRich",
   "archeLock",
   "sealed",
+  "meeting",
+  "person",
 ] as const;
 export type PageFieldKey = (typeof PAGE_FIELD_KEYS)[number];
 
@@ -300,9 +307,13 @@ export interface TrashEntry {
   trashedAt: number;
   /** Birlikte çöpe giden alt Node sayısı. */
   childCount: number;
+  /** Notla birlikte çöpe giden ekler (Origin yolları). */
+  attachments?: string[];
 }
 
 const TRASH_META = ".nularche-trash.json";
+/** Çöp öğesinde notla birlikte çöpe giden eklerin klasörü (adı noktayla başlar: not olarak sayılmaz). */
+const TRASH_ATTACHMENTS = ".attachments";
 
 export interface ShadowView {
   /** `Shadow/` gelen kutusundaki ham notlar. */
@@ -340,6 +351,10 @@ function pageFields(fm: Frontmatter): PageFields {
     if (fields.length) out.wikiFields = [...new Set(fields)].slice(0, 40);
   }
   if (fm.noMentions === true) out.noMentions = true;
+  const meeting = parseMeetingFields(fm.meeting);
+  if (meeting) out.meeting = meeting;
+  const person = parsePersonFields(fm.person);
+  if (person) out.person = person;
   if (typeof fm.titleRich === "string" && fm.titleRich && fm.titleRich.length <= 8000) out.titleRich = fm.titleRich;
   const al = fm.archeLock as Record<string, unknown> | undefined;
   if (al && typeof al === "object" && typeof al.salt === "string" && typeof al.check === "string" && typeof al.iter === "number" && al.iter >= 100_000) {
@@ -1011,8 +1026,11 @@ export class NodeStore {
     return this.list({ parentNodeId });
   }
 
-  /** Kalıcı silme yok: notu (ve alt sayfalarını) `.trash/` altına taşır. */
-  async trash(ref: string): Promise<{ id: string; trashedTo: string }> {
+  /**
+   * Kalıcı silme yok: notu (ve alt sayfalarını) `.trash/` altına taşır. `attachments` verilirse bu ekler de aynı çöp
+   * öğesine taşınır ve not geri getirilince yerlerine döner (ör. toplantının ses kayıtları).
+   */
+  async trash(ref: string, opts: { attachments?: string[] } = {}): Promise<{ id: string; trashedTo: string }> {
     const current = await this.find(ref);
     const stamp = new Date().toISOString().replace(/[:.]/g, "-");
     // Aynı milisaniyede birden çok silme olursa her biri kendi klasörünü alır.
@@ -1029,10 +1047,22 @@ export class NodeStore {
         await rename(this.abs(childDirOf(current.meta.path)), path.join(destDir, name.slice(0, -3)));
       }
     }
+    // Birlikte çöpe giden ekler: yalnızca Attachments/ altındaki var olan dosyalar.
+    const moved: string[] = [];
+    for (const rel of new Set(opts.attachments ?? [])) {
+      const clean = path.posix.normalize(rel.replace(/\\/g, "/"));
+      if (!clean.startsWith(`${ATTACHMENTS_DIR}/`) || clean.includes("..")) continue;
+      const src = this.abs(clean);
+      if (!(await stat(src).then((st) => st.isFile(), () => false))) continue;
+      const dest = path.join(destDir, TRASH_ATTACHMENTS, ...clean.split("/"));
+      await mkdir(path.dirname(dest), { recursive: true });
+      await rename(src, dest);
+      moved.push(clean);
+    }
     // Geri getirme için eski konum kaydedilir.
     await writeFile(
       path.join(destDir, TRASH_META),
-      JSON.stringify({ id: current.meta.id, title: current.meta.title, path: current.meta.path, trashedAt: Date.now() }, null, 2),
+      JSON.stringify({ id: current.meta.id, title: current.meta.title, path: current.meta.path, trashedAt: Date.now(), ...(moved.length ? { attachments: moved } : {}) }, null, 2),
     );
     return { id: current.meta.id, trashedTo: toPosix(path.relative(this.root, destDir)) };
   }
@@ -1084,6 +1114,7 @@ export class NodeStore {
       title: (typeof meta.title === "string" && meta.title) || asString(fm.title) || path.posix.basename(file, ".md"),
       originalPath: typeof meta.path === "string" ? meta.path : null,
       trashedAt: typeof meta.trashedAt === "number" ? meta.trashedAt : Number.isFinite(stampMs) ? stampMs : 0,
+      ...(Array.isArray(meta.attachments) && meta.attachments.length ? { attachments: meta.attachments.filter((a): a is string => typeof a === "string") } : {}),
       childCount: file.includes("/") ? (await countMd(path.join(dir, path.posix.dirname(file)))) - 1 : await countMd(path.join(dir, file.slice(0, -3))),
     };
   }
@@ -1141,6 +1172,15 @@ export class NodeStore {
     } else {
       if (hasChildren) await rename(srcChildren, this.abs(unitDir));
       await rename(path.join(dir, item.file), this.abs(target));
+    }
+    // Birlikte çöpe giden ekler yerlerine döner (aynı adda yeni bir dosya varsa çöpte kalmaz, yeni adla döner).
+    for (const rel of item.attachments ?? []) {
+      const src = path.join(dir, TRASH_ATTACHMENTS, ...rel.split("/"));
+      if (!(await stat(src).then(() => true, () => false))) continue;
+      let dest = rel;
+      for (let i = 2; await this.exists(dest); i++) dest = rel.replace(/(\.[^./]+)?$/, (ext) => ` ${i}${ext}`);
+      await mkdir(path.dirname(this.abs(dest)), { recursive: true });
+      await rename(src, this.abs(dest));
     }
     await rm(dir, { recursive: true, force: true });
     return this.read(target);

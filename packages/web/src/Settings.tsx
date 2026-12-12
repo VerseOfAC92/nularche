@@ -3,6 +3,9 @@
 // Son açılan kategori hatırlanır.
 
 import { ReminderSettings } from "./reminders/ReminderSettings.tsx";
+import { ColloquiumSettings } from "./colloquium/ColloquiumSettings.tsx";
+import { GrapheusSettings } from "./colloquium/GrapheusSettings.tsx";
+import { EpodeSettings } from "./ai/EpodeSettings.tsx";
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { AiSetup } from "./ai/AiSetup.tsx";
 import { CompanionSettings } from "./ai/CompanionSettings.tsx";
@@ -26,7 +29,7 @@ import { StudioSettings } from "./studio/StudioSettings.tsx";
 import { runCommand } from "./commands.ts";
 import { Icon, type IconName } from "./ui/Icon.tsx";
 
-type CategoryId = "appearance" | "writing" | "aura" | "automation" | "origin" | "security" | "keys" | "publish" | "calendar" | "ai" | "about";
+type CategoryId = "appearance" | "writing" | "aura" | "automation" | "origin" | "security" | "keys" | "publish" | "calendar" | "meetings" | "ai" | "about";
 
 interface Category {
   id: CategoryId;
@@ -47,6 +50,7 @@ const CATEGORIES: Category[] = [
   { id: "keys", icon: "keyboard", label: "settings.catKeys", hint: "settings.catKeysHint", keywords: "kısayol shortcut hotkey klavye keyboard" },
   { id: "publish", icon: "world", label: "settings.catPublish", hint: "settings.catPublishHint", keywords: "yayınla publish site web" },
   { id: "calendar", icon: "calendar", label: "settings.catCalendar", hint: "settings.catCalendarHint", keywords: "takvim calendar google apple icloud hatırlatıcı hatirlatici reminder anımsatıcılar reminders mnemon bildirim notification" },
+  { id: "meetings", icon: "microphone", label: "settings.catMeetings", hint: "settings.catMeetingsHint", keywords: "toplantı meeting colloquium kayıt record döküm transcript prodromos hazırlık prep prosopon kişi people onomasticon sözlük vocabulary grapheus dikte dictation sesli yazma voice typing şablon template saklama retention" },
   { id: "ai", icon: "sparkles", label: "settings.catAi", hint: "settings.catAiHint", keywords: "ai yapay zekâ zeka claude chatgpt gemini mcp eidolon hologram ses voice hypomnema hafıza memory prooimion özet summary" },
   { id: "about", icon: "info-circle", label: "settings.catAbout", hint: "settings.catAboutHint", keywords: "hakkında about sürüm version lisans license sözlük glossary destek support e-posta email iletişim contact" },
 ];
@@ -338,12 +342,23 @@ export function Settings({
         </Card>
       </>
     ),
+    meetings: () => (
+      <>
+        <ColloquiumSettings nodes={nodes} segmented={segmented} Card={Card} />
+        <Card title="Grapheus" hint={t("gra.cardHint")}>
+          <GrapheusSettings onToast={onToast} />
+        </Card>
+      </>
+    ),
     ai: () => (
       <>
         <Card title={t("settings.ai")} hint={t("settings.aiIntro")}>
           <AiSetup tick={aiTick} onToast={onToast} />
         </Card>
         <CompanionSettings onToast={onToast} />
+        <Card title="Epode" hint={t("epo.hint")}>
+          <EpodeSettings />
+        </Card>
       </>
     ),
     about: () => (

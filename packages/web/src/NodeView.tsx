@@ -6,6 +6,8 @@ import { api, ApiError, SHADOW, type NodeDoc, type NodeMeta, type PageFieldPatch
 import { desktop } from "./desktop.ts";
 import { Editor } from "./editor/Editor.tsx";
 import { TitleEditor, type TitleEditorHandle } from "./editor/TitleEditor.tsx";
+import { ColloquiumBar } from "./colloquium/ColloquiumBar.tsx";
+import { PersonPanel } from "./colloquium/PersonPanel.tsx";
 import { NularcheMark } from "./ai/NularcheMark.tsx";
 import { locale, t, type StringKey } from "./i18n/index.ts";
 import { fileUrl, resolveRelative } from "./editor/paths.ts";
@@ -988,6 +990,10 @@ export function NodeView(props: NodeViewProps) {
         {(propsInDoc !== "hidden" || propTick > 0) && !(locked && plain === null) && (
           <PropertiesBlock properties={doc.properties ?? {}} onChange={(p) => void setProperties(p)} addTick={propTick} readOnly={reading} />
         )}
+        {doc.meeting && !doc.meeting.folder && !locked && !doc.sealed && !props.secondary && (
+          <ColloquiumBar meetingId={doc.id} title={doc.title} meeting={doc.meeting} nodes={nodes} onNavigate={props.onNavigate} onToast={props.onToast} onFlush={flush} />
+        )}
+        {doc.person && <PersonPanel node={doc} nodes={nodes} onNavigate={props.onNavigate} />}
         {parentDb?.database && selfMeta && (
           <RowProperties
             row={{ ...selfMeta, props: doc.props }}

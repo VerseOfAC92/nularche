@@ -730,3 +730,125 @@ export async function transcribeAudio(o: {
   }
   throw last ?? new AgentError("model", "no_models");
 }
+
+// --- Colloquium: genel üretim ve büyük ses dosyaları -----------------------------------------------------------
+
+export type GeminiPart = { text: string } | { inline_data: { mime_type: string; data: string } } | { file_data: { mime_type: string; file_uri: string } };
+
+/**
+ * Tek turluk üretim: verilen parçalar (metin, satır içi ses ya da yüklenmiş dosya) modele gider; `schema` verilirse
+ * cevap o şemaya uyan JSON'dur. Modeller sırayla denenir (yoğun/kullanılamaz olan atlanır).
+ */
+export async function geminiGenerate(o: {
+  apiKey: string;
+  models: string[];
+  parts: GeminiPart[];
+  schema?: unknown;
+  temperature?: number;
+  fetchImpl?: Fetch;
+  api?: string;
+  signal?: AbortSignal;
+}): Promise<{ text: string; model: string }> {
+  const fetchImpl = o.fetchImpl ?? fetch;
+  let last: AgentError | null = null;
+  for (const model of o.models) {
+    try {
+      const data = await call(
+        fetchImpl,
+        o.api ?? GEMINI_API,
+        o.apiKey,
+        `models/${encodeURIComponent(model)}:generateContent`,
+        {
+          contents: [{ role: "user", parts: o.parts }],
+          generationConfig: { temperature: o.temperature ?? 0.2, ...(o.schema ? { responseMimeType: "application/json", responseSchema: o.schema } : {}) },
+        },
+        o.signal,
+      );
+      const text = (data?.candidates?.[0]?.content?.parts ?? [])
+        .filter((p: any) => typeof p.text === "string" && !p.thought)
+        .map((p: any) => p.text)
+        .join("")
+        .trim();
+      if (text || data?.candidates?.[0]?.finishReason === "STOP") return { text, model };
+      last = new AgentError("busy", "empty_reply");
+    } catch (err) {
+      if (!(err instanceof AgentError) || err.kind === "auth" || err.kind === "quota") throw err;
+      last = err;
+    }
+  }
+  throw last ?? new AgentError("model", "no_models");
+}
+
+/** Gemini dosya yükleme adresi: API kökünün yolunun başına `/upload` gelir. */
+function uploadBase(api: string): string {
+  const u = new URL(api);
+  return `${u.origin}/upload${u.pathname.replace(/\/$/, "")}`;
+}
+
+/**
+ * Büyük ses dosyasını Gemini dosya alanına yükler (satır içi sınırı 20 MB'tır; yüklenen dosya 48 saat sonra
+ * Google'da kendiliğinden silinir, iş bitince ayrıca silinir). Dosya kullanılabilir olana kadar bekler.
+ */
+export async function uploadGeminiFile(o: {
+  apiKey: string;
+  data: Uint8Array;
+  mime: string;
+  name: string;
+  fetchImpl?: Fetch;
+  api?: string;
+  signal?: AbortSignal;
+}): Promise<{ uri: string; name: string; mime: string }> {
+  const fetchImpl = o.fetchImpl ?? fetch;
+  const api = o.api ?? GEMINI_API;
+  let start: Response;
+  try {
+    start = await fetchImpl(`${uploadBase(api)}/files`, {
+      method: "POST",
+      headers: {
+        "x-goog-api-key": o.apiKey,
+        "X-Goog-Upload-Protocol": "resumable",
+        "X-Goog-Upload-Command": "start",
+        "X-Goog-Upload-Header-Content-Length": String(o.data.byteLength),
+        "X-Goog-Upload-Header-Content-Type": o.mime,
+        "content-type": "application/json",
+      },
+      body: JSON.stringify({ file: { display_name: o.name.slice(0, 120) } }),
+      signal: o.signal,
+    });
+  } catch (err) {
+    throw new AgentError("network", "network", { detail: (err as Error).message });
+  }
+  if (start.status === 429) throw new AgentError("quota", "quota");
+  if (start.status === 401 || start.status === 403) throw new AgentError("auth", "key_rejected");
+  const url = start.headers.get("x-goog-upload-url");
+  if (!start.ok || !url) throw new AgentError("other", "error", { status: start.status, detail: start.statusText });
+  let done: Response;
+  try {
+    done = await fetchImpl(url, {
+      method: "POST",
+      headers: { "X-Goog-Upload-Command": "upload, finalize", "X-Goog-Upload-Offset": "0", "content-type": o.mime },
+      body: o.data as unknown as BodyInit,
+      signal: o.signal,
+    });
+  } catch (err) {
+    throw new AgentError("network", "network", { detail: (err as Error).message });
+  }
+  const info: any = await done.json().catch(() => ({}));
+  if (!done.ok || !info?.file?.uri) throw new AgentError("other", "error", { status: done.status, detail: info?.error?.message ?? done.statusText });
+  let file = info.file;
+  for (let i = 0; file.state === "PROCESSING" && i < 60; i++) {
+    await new Promise((r) => setTimeout(r, 2000));
+    file = await call(fetchImpl, api, o.apiKey, file.name, undefined, o.signal);
+  }
+  if (file.state === "FAILED") throw new AgentError("other", "error", { status: 422, detail: "file processing failed" });
+  return { uri: file.uri, name: file.name, mime: file.mimeType || o.mime };
+}
+
+/** Yüklenen dosyayı Gemini'den siler (hata yok sayılır: dosya zaten 48 saatte silinir). */
+export async function deleteGeminiFile(o: { apiKey: string; name: string; fetchImpl?: Fetch; api?: string }): Promise<void> {
+  try {
+    await (o.fetchImpl ?? fetch)(`${o.api ?? GEMINI_API}/${o.name}`, { method: "DELETE", headers: { "x-goog-api-key": o.apiKey } });
+  } catch {
+    // yok sayılır
+  }
+}

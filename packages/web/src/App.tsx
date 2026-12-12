@@ -1,6 +1,12 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from "react";
 import { startWebReminderAlerts } from "./reminders/web-alerts.ts";
 import { ReminderHost } from "./reminders/ReminderDialog.tsx";
+import { ColloquiumDock } from "./colloquium/ColloquiumDock.tsx";
+import { PrivacyNoticeHost } from "./colloquium/PrivacyNotice.tsx";
+import { ProdromosHost } from "./colloquium/Prodromos.tsx";
+import { startProdromosAlerts } from "./colloquium/prodromos.ts";
+import { colloquiumPrefs, enhanceMeeting, importAudio, meetingForEvent, newMeeting, sweepRetentionDaily } from "./colloquium/meetings.ts";
+import { grapheusConfig } from "./colloquium/GrapheusSettings.tsx";
 import { openReminder, remindersChanged } from "./reminders/reminders-state.ts";
 import { AskHost, askText, ChoiceHost } from "./ask.tsx";
 import { api, SHADOW, type NodeMeta, type ParentTarget, errorMessage } from "./api.ts";
@@ -339,6 +345,34 @@ export function App() {
     if (webSession) return startWebReminderAlerts(showToast);
   }, [showToast]);
 
+  // Colloquium ve Prodromos: toplantı öncesi/başında bildirimler, kayıt bitince notu toparlama, saklama süresi taraması
+  // ve (masaüstü) Grapheus kısayolu. Tercihler yüklendikten sonra başlar.
+  useEffect(() => {
+    let stopAlerts: (() => void) | undefined;
+    let live = true;
+    void loadPrefs().then(() => {
+      if (!live) return;
+      stopAlerts = startProdromosAlerts({
+        onToast: showToast,
+        onOpenMeeting: (ev) => void meetingForEvent(ev).then((id) => (refresh(), navigate({ kind: "node", id })), (e) => showToast(errorMessage(e))),
+      });
+      void sweepRetentionDaily(showToast);
+      if (desktop?.grapheusConfigure) void desktop.grapheusConfigure(grapheusConfig()).then((r) => !r.ok && r.error && showToast(r.error));
+    });
+    const onFinished = (e: Event) => {
+      const id = (e as CustomEvent<{ meetingId: string }>).detail.meetingId;
+      if (!colloquiumPrefs().autoEnhance) return showToast(t("col.finished"));
+      showToast(t("col.enhancingAuto"));
+      void enhanceMeeting(id).then((res) => showToast(res.ok ? t("col.enhanceReady") : (res.error ?? t("col.enhanceFailed"))));
+    };
+    window.addEventListener("nularche:colloquium-finished", onFinished);
+    return () => {
+      live = false;
+      stopAlerts?.();
+      window.removeEventListener("nularche:colloquium-finished", onFinished);
+    };
+  }, [showToast, refresh, navigate]);
+
   // Origin dışarıdan (ör. Claude MCP ile) değişince listeyi ve açık görünümü yenile.
   useEffect(() => {
     const es = new EventSource("/api/events");
@@ -581,6 +615,32 @@ export function App() {
     const offs = [
       registerCommand("note.new", () => void create(SHADOW)),
       registerCommand("reminder.new", () => openReminder(routeRef.current.kind === "node" ? { nodeId: routeRef.current.id } : {})),
+      registerCommand("meeting.new", () =>
+        void newMeeting().then(
+          (id) => (refresh(), navigate({ kind: "node", id })),
+          (e) => showToast(errorMessage(e)),
+        ),
+      ),
+      registerCommand("meeting.import", () => {
+        const input = document.createElement("input");
+        input.type = "file";
+        input.accept = "audio/*,.m4a,.mp3,.wav,.webm,.ogg,.aac,.flac";
+        input.multiple = true;
+        input.onchange = async () => {
+          for (const file of [...(input.files ?? [])]) {
+            showToast(t("col.importing", { name: file.name }));
+            try {
+              const res = await importAudio(file, (p) => p.total && p.done < p.total && showToast(t("col.importProgress", { name: p.file, done: p.done + 1, total: p.total })));
+              refresh();
+              navigate({ kind: "node", id: res.meetingId });
+              showToast(res.error ? t("col.importPartial", { error: res.error }) : t("col.importDone"));
+            } catch (e) {
+              showToast(errorMessage(e));
+            }
+          }
+        };
+        input.click();
+      }),
       registerCommand("view.focus", () => toggleFocus()),
       registerCommand("view.allNotes", () => navigate({ kind: "notes" })),
       registerCommand("view.recent", () => navigate({ kind: "recent" })),
@@ -1015,6 +1075,9 @@ export function App() {
       <AskHost />
       <ChoiceHost />
       <ReminderHost nodes={nodes} onToast={showToast} />
+      <PrivacyNoticeHost />
+      <ProdromosHost onNavigate={(id) => (refresh(), navigate({ kind: "node", id }))} onToast={showToast} />
+      <ColloquiumDock currentId={route.kind === "node" ? route.id : null} onNavigate={(id) => navigate({ kind: "node", id })} />
       <PagePreview nodes={nodes} />
       {workspacePick && (
         <Picker

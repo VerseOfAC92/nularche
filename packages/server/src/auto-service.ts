@@ -6,7 +6,28 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { AiActivity } from "../../core/src/ai-activity.ts";
-import { AgentError, agentTools, checkGeminiKey, liveModels, runAgentTool, runGeminiAgent, systemPrompt, transcribeAudio } from "../../core/src/ai-agent.ts";
+import { AgentError, agentTools, checkGeminiKey, deleteGeminiFile, geminiGenerate, liveModels, runAgentTool, runGeminiAgent, systemPrompt, transcribeAudio, uploadGeminiFile, type GeminiPart } from "../../core/src/ai-agent.ts";
+import {
+  AUDIO_END,
+  briefPrompt,
+  composeEnhancedBody,
+  dictationPrompt,
+  ENHANCE_SCHEMA,
+  enhancePrompt,
+  MEETING_TEMPLATES,
+  meetingLabels,
+  normalizeSegmentText,
+  parseEnhanceResult,
+  parseTemplates,
+  parseTerms,
+  personTitle,
+  rangePrompt,
+  segmentPrompt,
+  SILENCE,
+  transcriptText,
+  userNotes,
+} from "../../core/src/colloquium.ts";
+import { editBody, setSegmentText, transcriptOf } from "../../core/src/colloquium-store.ts";
 import { LiveSession, type LiveEndReason } from "../../core/src/live-session.ts";
 import { GEMINI_API } from "../../core/src/ai-agent.ts";
 import { pickEmbeddingModel, SemanticIndex } from "../../core/src/semantic-index.ts";
@@ -454,6 +475,260 @@ export function createAutoService(ctx: AutoServiceContext) {
         return { ok: true, text };
       } catch (err) {
         return { ok: false, error: describe(err) };
+      }
+    },
+
+    // --- Colloquium (toplantı notları) --------------------------------------------------------------------------
+
+    /**
+     * Toplantının bir bölümünü (ses kaydı Attachments'ta) yazıya döker ve dökümde ses satırının altına yazar.
+     * Önceki bölümün son satırları, katılımcılar ve Onomasticon terimleri isteme eklenir.
+     */
+    async meetingSegment(meetingId: unknown, rel: unknown, startSec: unknown): Promise<{ ok: boolean; text?: string; error?: string; needsAuto?: boolean; quota?: boolean }> {
+      const root = ctx.originRoot();
+      if (!root || typeof meetingId !== "string" || typeof rel !== "string" || typeof startSec !== "number") return { ok: false, error: ctx.text("ai.badRequest") };
+      const key = await ctx.key.read();
+      if (!key || !ctx.settings().autoMode) return { ok: false, needsAuto: true };
+      const store = new NodeStore(root);
+      const labels = meetingLabels(ctx.lang());
+      try {
+        const mime = AUDIO_MIME[path.extname(rel).toLowerCase()];
+        if (!mime) return { ok: false, error: ctx.text("ai.badRequest") };
+        const data = new Uint8Array(await readFile(store.abs(rel)));
+        if (data.length > 18 * 1024 * 1024) return { ok: false, error: ctx.text("ai.audioTooLarge") };
+        const note = await store.read(meetingId);
+        const tr = await transcriptOf(store, meetingId, labels.transcript);
+        const prefs = await readPrefs(root);
+        const previous = transcriptText(tr.body).slice(-600);
+        const people = (note.meeting?.attendees ?? []).map(personTitle);
+        const { text, model } = await geminiGenerate({
+          apiKey: key,
+          models: await modelOrder(key),
+          parts: [{ inline_data: { mime_type: mime, data: Buffer.from(data).toString("base64") } }, { text: segmentPrompt({ people, terms: parseTerms(prefs.onomasticon), previous }) }],
+          api: ctx.api,
+        });
+        if (model !== ctx.settings().geminiModel) await ctx.save({ geminiModel: model });
+        const body = !text.trim() || SILENCE.test(text) ? labels.silence : normalizeSegmentText(text, Math.max(0, startSec)) || labels.silence;
+        await setSegmentText(store, tr.id, rel, body);
+        return { ok: true, text: body };
+      } catch (err) {
+        return { ok: false, error: describe(err), quota: err instanceof AgentError && err.kind === "quota" };
+      }
+    },
+
+    /**
+     * Toplantı notunu toparlar: kullanıcının notları + döküm → şablona göre düzenli not, yapılacaklar ve takip
+     * e-postası. Sonuç doğrudan yazılmaz; Nularche AI'da önizleme önerisi olarak gelir (Uygula / Vazgeç / Geri al).
+     */
+    async meetingEnhance(meetingId: unknown, templateId: unknown, language: unknown, thread?: unknown): Promise<{ ok: boolean; requestId?: string; error?: string; needsAuto?: boolean }> {
+      const root = ctx.originRoot();
+      if (!root || typeof meetingId !== "string") return { ok: false, error: ctx.text("ai.badRequest") };
+      const key = await ctx.key.read();
+      if (!key || !ctx.settings().autoMode) return { ok: false, needsAuto: true };
+      const lang = language === "en" ? "en" : "tr";
+      const labels = meetingLabels(lang);
+      const store = new NodeStore(root);
+      const activity = new AiActivity(root);
+      let requestId: string | undefined;
+      try {
+        const note = await store.read(meetingId);
+        if (!note.meeting || note.meeting.folder || note.locked || note.sealed || isLockedBody(note.body)) return { ok: false, error: ctx.text("ai.badRequest") };
+        const prefs = await readPrefs(root);
+        const templates = [...parseTemplates(prefs.colloquiumTemplates), ...MEETING_TEMPLATES];
+        const template = templates.find((t) => t.id === (typeof templateId === "string" && templateId ? templateId : note.meeting!.template)) ?? MEETING_TEMPLATES[0];
+        let transcript = "";
+        if (note.meeting.transcript) {
+          try {
+            transcript = transcriptText((await store.read(note.meeting.transcript)).body);
+          } catch {
+            // döküm yok: yalnızca notlardan toparlanır
+          }
+        }
+        const people = (note.meeting.attendees ?? []).map(personTitle);
+        const req = await activity.createRequest({
+          provider: "gemini",
+          label: `🎙️ ${labels.enhanced}`,
+          instruction: `${labels.enhanced}: ${note.title}`,
+          nodeId: note.id,
+          nodeTitle: note.title,
+          language: lang,
+          preview: true,
+          thread: typeof thread === "string" ? thread : undefined,
+        });
+        requestId = req.id;
+        await activity.takeRequest(req.id, "gemini");
+        const { text, model } = await geminiGenerate({
+          apiKey: key,
+          models: await modelOrder(key),
+          parts: [
+            {
+              text: enhancePrompt({
+                title: note.title,
+                start: note.meeting.start,
+                timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC",
+                people,
+                notes: userNotes(note.body),
+                transcript,
+                template,
+                language: lang,
+                terms: parseTerms(prefs.onomasticon),
+              }),
+            },
+          ],
+          schema: ENHANCE_SCHEMA,
+          temperature: 0.3,
+          api: ctx.api,
+        });
+        if (model !== ctx.settings().geminiModel) await ctx.save({ geminiModel: model });
+        const result = parseEnhanceResult(text);
+        if (!result) throw new AgentError("busy", "empty_reply");
+        // Not bu arada değiştiyse öneri "eski" sayılır; güncel hâli üzerine kurulur.
+        const current = await store.read(note.id);
+        await activity.addProposal(req.id, {
+          kind: "update",
+          nodeId: current.id,
+          title: current.title,
+          before: current.body,
+          after: composeEnhancedBody(current.body, result, { title: labels.enhanced, actions: labels.actions }),
+          baseRevision: current.revision,
+        });
+        for (const a of result.actions.slice(0, 12)) {
+          const m = a.due ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(a.due) : null;
+          const due = m ? new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3])).getTime() : null;
+          await activity.addReminderProposal(req.id, { title: a.text, notes: a.owner ? `${a.owner} · ${note.title}` : note.title, due, allDay: due !== null || undefined, nodeId: note.id }, a.due ?? "");
+        }
+        if (result.email) {
+          const to = (note.meeting.attendees ?? []).map((p) => p.email).filter((e): e is string => !!e);
+          await activity.attachEmail(req.id, { to, subject: result.email.subject, body: result.email.body });
+        }
+        await activity.completeRequest(req.id, lang === "en" ? "Your meeting note is ready. Check the preview and apply it; action items can become reminders and a follow-up email draft is below." : "Toplantı notun hazır. Önizlemeye bakıp uygula; yapılacaklar hatırlatıcı olabilir, takip e-postası taslağı aşağıda.", false, "gemini");
+        return { ok: true, requestId: req.id };
+      } catch (err) {
+        if (requestId) await activity.completeRequest(requestId, describe(err), true, "gemini").catch(() => undefined);
+        return { ok: false, error: describe(err), ...(requestId ? { requestId } : {}) };
+      }
+    },
+
+    /**
+     * İçe aktarılan ses dosyası için Gemini dosya alanına yükleme (satır içi sınırını aşan dosyalar); küçük dosyada
+     * `ref` null döner ve her aralıkta dosya satır içi gönderilir.
+     */
+    async meetingAudioRef(rel: unknown): Promise<{ ok: boolean; ref?: { uri: string; name: string; mime: string } | null; error?: string; needsAuto?: boolean }> {
+      const root = ctx.originRoot();
+      if (!root || typeof rel !== "string") return { ok: false, error: ctx.text("ai.badRequest") };
+      const key = await ctx.key.read();
+      if (!key || !ctx.settings().autoMode) return { ok: false, needsAuto: true };
+      const mime = AUDIO_MIME[path.extname(rel).toLowerCase()];
+      if (!mime) return { ok: false, error: ctx.text("ai.badRequest") };
+      try {
+        const store = new NodeStore(root);
+        const data = new Uint8Array(await readFile(store.abs(rel)));
+        if (data.length <= 14 * 1024 * 1024) return { ok: true, ref: null };
+        if (data.length > 1900 * 1024 * 1024) return { ok: false, error: ctx.text("ai.audioTooLarge") };
+        return { ok: true, ref: await uploadGeminiFile({ apiKey: key, data, mime, name: path.basename(rel), api: ctx.api }) };
+      } catch (err) {
+        return { ok: false, error: describe(err) };
+      }
+    },
+
+    /** İçe aktarılan ses dosyasının bir zaman aralığını yazıya döker ve dökümün sonuna ekler. */
+    async meetingRange(
+      meetingId: unknown,
+      rel: unknown,
+      ref: unknown,
+      fromSec: unknown,
+      toSec: unknown,
+    ): Promise<{ ok: boolean; end?: boolean; error?: string; needsAuto?: boolean; quota?: boolean }> {
+      const root = ctx.originRoot();
+      if (!root || typeof meetingId !== "string" || typeof rel !== "string" || typeof fromSec !== "number" || typeof toSec !== "number" || toSec <= fromSec) return { ok: false, error: ctx.text("ai.badRequest") };
+      const key = await ctx.key.read();
+      if (!key || !ctx.settings().autoMode) return { ok: false, needsAuto: true };
+      const store = new NodeStore(root);
+      const labels = meetingLabels(ctx.lang());
+      try {
+        const mime = AUDIO_MIME[path.extname(rel).toLowerCase()];
+        if (!mime) return { ok: false, error: ctx.text("ai.badRequest") };
+        const r = ref && typeof ref === "object" ? (ref as { uri?: unknown; mime?: unknown }) : null;
+        let audio: GeminiPart;
+        if (r && typeof r.uri === "string") audio = { file_data: { mime_type: typeof r.mime === "string" ? r.mime : mime, file_uri: r.uri } };
+        else {
+          const data = new Uint8Array(await readFile(store.abs(rel)));
+          if (data.length > 18 * 1024 * 1024) return { ok: false, error: ctx.text("ai.audioTooLarge") };
+          audio = { inline_data: { mime_type: mime, data: Buffer.from(data).toString("base64") } };
+        }
+        const note = await store.read(meetingId);
+        const tr = await transcriptOf(store, meetingId, labels.transcript);
+        const prefs = await readPrefs(root);
+        const { text } = await geminiGenerate({
+          apiKey: key,
+          models: await modelOrder(key),
+          parts: [audio, { text: rangePrompt({ fromSec, toSec, terms: parseTerms(prefs.onomasticon), people: (note.meeting?.attendees ?? []).map(personTitle) }) }],
+          api: ctx.api,
+        });
+        if (!text.trim() || AUDIO_END.test(text)) return { ok: true, end: true };
+        if (SILENCE.test(text)) return { ok: true, end: false };
+        const body = normalizeSegmentText(text, 0);
+        await editBody(store, tr.id, (b) => `${b.replace(/\s*$/, "")}\n\n${body}\n`);
+        return { ok: true, end: false };
+      } catch (err) {
+        return { ok: false, error: describe(err), quota: err instanceof AgentError && err.kind === "quota" };
+      }
+    },
+
+    async meetingReleaseRef(name: unknown): Promise<void> {
+      const key = await ctx.key.read();
+      if (key && typeof name === "string" && /^files\/[\w-]+$/.test(name)) await deleteGeminiFile({ apiKey: key, name, api: ctx.api });
+    },
+
+    /** Prodromos: yaklaşan toplantı için yerel notlardan kısa hazırlık notu (yalnızca kullanıcı isteyince). */
+    async meetingBrief(input: unknown): Promise<{ ok: boolean; text?: string; error?: string; needsAuto?: boolean }> {
+      const i = input && typeof input === "object" ? (input as Record<string, unknown>) : {};
+      if (typeof i.title !== "string" || typeof i.context !== "string") return { ok: false, error: ctx.text("ai.badRequest") };
+      const key = await ctx.key.read();
+      if (!key || !ctx.settings().autoMode) return { ok: false, needsAuto: true };
+      try {
+        const { text } = await geminiGenerate({
+          apiKey: key,
+          models: await modelOrder(key),
+          parts: [
+            {
+              text: briefPrompt({
+                title: i.title.slice(0, 300),
+                when: typeof i.when === "string" ? i.when.slice(0, 100) : "",
+                people: Array.isArray(i.people) ? i.people.filter((p): p is string => typeof p === "string").slice(0, 50) : [],
+                context: i.context.slice(0, 300_000),
+                language: i.language === "en" ? "en" : "tr",
+              }),
+            },
+          ],
+          temperature: 0.3,
+          api: ctx.api,
+        });
+        return { ok: true, text };
+      } catch (err) {
+        return { ok: false, error: describe(err) };
+      }
+    },
+
+    /** Grapheus: dikte edilen sesi yazılacak metne çevirir (Onomasticon terimleriyle; istenirse hafifçe temizler). */
+    async dictate(data: unknown, mime: unknown, clean: unknown): Promise<{ ok: boolean; text?: string; error?: string; needsAuto?: boolean; quota?: boolean }> {
+      const root = ctx.originRoot();
+      if (typeof data !== "string" || typeof mime !== "string" || !/^audio\/[\w.+-]+(;.*)?$/.test(mime)) return { ok: false, error: ctx.text("ai.badRequest") };
+      if (data.length > 12 * 1024 * 1024) return { ok: false, error: ctx.text("ai.audioTooLarge") };
+      const key = await ctx.key.read();
+      if (!key || !ctx.settings().autoMode) return { ok: false, needsAuto: true };
+      try {
+        const prefs = root ? await readPrefs(root) : {};
+        const { text } = await geminiGenerate({
+          apiKey: key,
+          models: await modelOrder(key),
+          parts: [{ inline_data: { mime_type: mime.split(";")[0], data } }, { text: dictationPrompt({ terms: parseTerms((prefs as Record<string, unknown>).onomasticon), clean: clean !== false }) }],
+          temperature: 0.1,
+          api: ctx.api,
+        });
+        return { ok: true, text: text.replace(/^"|"$/g, "").trim() };
+      } catch (err) {
+        return { ok: false, error: describe(err), quota: err instanceof AgentError && err.kind === "quota" };
       }
     },
   };

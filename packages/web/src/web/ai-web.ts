@@ -47,6 +47,13 @@ export function createWebAi(options: { originRoot(): string | null; api?: string
       voiceSay: (text) => service.voiceSay(text),
       voiceStop: () => service.voiceStop(),
       transcribeVoice: (data, mime, language) => service.transcribeVoice(data, mime, language),
+      meetingSegment: (id, path, start) => service.meetingSegment(id, path, start),
+      meetingEnhance: (id, template, language, thread) => service.meetingEnhance(id, template, language, thread),
+      meetingAudioRef: (path) => service.meetingAudioRef(path),
+      meetingRange: (id, path, ref, from, to) => service.meetingRange(id, path, ref, from, to),
+      meetingReleaseRef: (name) => service.meetingReleaseRef(name),
+      meetingBrief: (input) => service.meetingBrief(input),
+      dictate: (data, mime, clean) => service.dictate(data, mime, clean),
       onVoiceEvent: (cb) => {
         voiceListeners.add(cb);
         return () => voiceListeners.delete(cb);
