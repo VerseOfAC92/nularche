@@ -317,3 +317,10 @@ test("geminiGenerate: cevap vermeyen model timeoutMs dolunca atlanır, sıradaki
   assert.deepEqual(seen, ["takilan", "hizli"]);
   assert.ok(Date.now() - started < 2000);
 });
+
+test("fastGeminiModels: dikte için önce en yeni iki flash-lite, sonra kullanıcının sırası; en çok üç model", async () => {
+  const { fastGeminiModels } = await import("../src/ai-agent.ts");
+  const order = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-2.5-flash-lite"];
+  assert.deepEqual(fastGeminiModels(order), ["gemini-3.5-flash-lite", "gemini-3.1-flash-lite", "gemini-3.8-flash"]);
+  assert.deepEqual(fastGeminiModels(["gemini-3.8-flash", "gemini-3.7-flash"]), ["gemini-3.8-flash", "gemini-3.7-flash"]);
+});

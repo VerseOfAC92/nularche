@@ -6,7 +6,7 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { AiActivity } from "../../core/src/ai-activity.ts";
-import { AgentError, agentTools, checkGeminiKey, deleteGeminiFile, geminiGenerate, liveModels, runAgentTool, runGeminiAgent, systemPrompt, transcribeAudio, uploadGeminiFile, type GeminiPart } from "../../core/src/ai-agent.ts";
+import { AgentError, agentTools, checkGeminiKey, deleteGeminiFile, fastGeminiModels, geminiGenerate, liveModels, runAgentTool, runGeminiAgent, systemPrompt, transcribeAudio, uploadGeminiFile, type GeminiPart } from "../../core/src/ai-agent.ts";
 import {
   AUDIO_END,
   briefPrompt,
@@ -75,7 +75,7 @@ export interface VoiceStartInput {
 /** Sesli oturuma verilecek en fazla not içeriği; daha uzunsa model read_node ile okur. */
 const VOICE_NOTE_CHARS = 6000;
 /** Grapheus dikte çağrısında bir modelin en uzun beklenme süresi. */
-const DICTATION_TIMEOUT_MS = 30_000;
+const DICTATION_TIMEOUT_MS = 15_000;
 const NODE_ID = /^[\w-]{1,128}$/;
 
 /**
@@ -723,7 +723,7 @@ export function createAutoService(ctx: AutoServiceContext) {
         const prefs = root ? await readPrefs(root) : {};
         const { text } = await geminiGenerate({
           apiKey: key,
-          models: await modelOrder(key),
+          models: fastGeminiModels(await modelOrder(key)),
           parts: [{ inline_data: { mime_type: mime.split(";")[0], data } }, { text: dictationPrompt({ terms: parseTerms((prefs as Record<string, unknown>).onomasticon), clean: clean !== false }) }],
           temperature: 0.1,
           api: ctx.api,

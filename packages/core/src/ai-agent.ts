@@ -149,6 +149,15 @@ export function rankGeminiModels(models: GeminiModel[]): string[] {
   return [...new Set(usable)].sort((a, b) => tier(b) - tier(a) || version(b) - version(a) || pinned(a) - pinned(b) || a.localeCompare(b));
 }
 
+/**
+ * Kısa ve hız isteyen işler (ör. Grapheus diktesi) için deneme sırası: önce en yeni iki "flash-lite" model (düşünme
+ * adımı olmadığından birkaç saniyede cevap verirler), sonra kullanıcının sırasındaki diğer modeller; en çok `max` model.
+ */
+export function fastGeminiModels(order: string[], max = 3): string[] {
+  const lite = order.filter((m) => /flash-lite/.test(m)).slice(0, 2);
+  return [...lite, ...order.filter((m) => !lite.includes(m))].slice(0, max);
+}
+
 export function pickGeminiModel(models: GeminiModel[]): string | null {
   return rankGeminiModels(models)[0] ?? null;
 }
