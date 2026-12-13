@@ -175,6 +175,35 @@ test("DOCX ve RTF dışa aktarma: biçim, liste, hizalama ve resim", async () =>
   assert.match(rtf, /HYPERLINK "https:\/\/a.b"/);
 });
 
+test("DOCX, RTF ve TXT: iç içe liste, madde içindeki paragraf ve ayrı numaralı listeler yapısını korur", async () => {
+  const n = await store.create({
+    title: "Liste",
+    body: "1. Bir\n   - iç [bağ](https://a.b)\n\n   Devam paragrafı\n2. İki\n\nArada metin\n\n1. Yeni liste\n\nAra\n\n4. Dördüncü\n",
+  });
+  // DOCX: madde içindeki paragraf maddenin metin hizasında; her numaralı liste kendi sayacıyla, başlangıç numarasıyla.
+  const files = unzipSync((await exportPageDocument(store, n.id, "docx")).data);
+  const xml = new TextDecoder().decode(files["word/document.xml"]);
+  assert.match(xml, /<w:ind w:left="720"\/><\/w:pPr><w:r><w:t xml:space="preserve">Devam paragrafı/);
+  const numIds = [...xml.matchAll(/<w:ilvl w:val="0"\/><w:numId w:val="(\d+)"\/>/g)].map((m) => m[1]);
+  assert.equal(numIds.length, 4);
+  assert.equal(numIds[0], numIds[1], "aynı listenin maddeleri aynı sayacı paylaşır");
+  assert.equal(new Set(numIds).size, 3, "ayrı listeler ayrı sayaç alır");
+  const numbering = new TextDecoder().decode(files["word/numbering.xml"]);
+  assert.match(numbering, new RegExp(`<w:num w:numId="${numIds[2]}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="1"/>`));
+  assert.match(numbering, new RegExp(`<w:num w:numId="${numIds[3]}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="0"><w:startOverride w:val="4"/>`));
+  // RTF: madde metni ile alt satırları aynı sekme durağında; madde içindeki paragraf o hizada.
+  const rtf = new TextDecoder().decode((await exportPageDocument(store, n.id, "rtf")).data);
+  assert.match(rtf, /\\tx720\\li720\\fi-360 1\.\\tab \{ ?Bir\}/);
+  assert.match(rtf, /\\tx1080\\li1080\\fi-360 \\u8226\?\\tab /);
+  assert.match(rtf, /\\li720 \{ ?Devam paragraf/);
+  // TXT: numaralar, madde işaretleri, girinti ve bağlantı adresi korunur.
+  const txt = new TextDecoder().decode((await exportPageDocument(store, n.id, "txt")).data);
+  assert.equal(
+    txt,
+    "Liste\n=====\n\n1. Bir\n   - iç bağ (https://a.b)\n\n   Devam paragrafı\n\n2. İki\n\nArada metin\n\n1. Yeni liste\n\nAra\n\n4. Dördüncü\n",
+  );
+});
+
 test("yayınlanan site kilitli notları içermez; ses ve çizim blokları HTML'e çevrilir", async () => {
   const a = await store.create({ title: "Açık", body: "@[audio](Attachments/s.webm)\n\n@[drawing](Attachments/c.png)", fields: { publish: true } });
   await store.saveAttachment("s.webm", new Uint8Array([1]));

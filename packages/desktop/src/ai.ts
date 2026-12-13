@@ -111,7 +111,11 @@ async function openLauncher(id: LauncherId, prompt: string | null): Promise<{ op
   return { opened: true };
 }
 
-export function registerAiIpc(ctx: AiContext): { onActivity: () => void; resetBaseline: () => Promise<void> } {
+export function registerAiIpc(ctx: AiContext): {
+  dictate: (data: string, mime: string, clean: boolean) => ReturnType<ReturnType<typeof createAutoService>["dictate"]>;
+  onActivity: () => void;
+  resetBaseline: () => Promise<void>;
+} {
   let known: Set<string> | null = null;
 
   const activity = () => {
@@ -256,12 +260,22 @@ export function registerAiIpc(ctx: AiContext): { onActivity: () => void; resetBa
   ipcMain.handle("nularche:voice-stop", () => auto.voiceStop());
   ipcMain.handle("nularche:voice-transcribe", (_e, data: unknown, mime: unknown, language: unknown) => auto.transcribeVoice(data, mime, language));
   ipcMain.handle("nularche:transcribe", (_e, rel: unknown, mode: unknown, language: unknown) => auto.transcribe(rel, mode, language));
+  // Colloquium (toplantı notları), Prodromos ve Grapheus: anahtar ana süreçte kalır.
+  ipcMain.handle("nularche:meeting-segment", (_e, id: unknown, rel: unknown, start: unknown) => auto.meetingSegment(id, rel, start));
+  ipcMain.handle("nularche:meeting-enhance", (_e, id: unknown, template: unknown, language: unknown, thread: unknown) => auto.meetingEnhance(id, template, language, thread));
+  ipcMain.handle("nularche:meeting-audio-ref", (_e, rel: unknown) => auto.meetingAudioRef(rel));
+  ipcMain.handle("nularche:meeting-range", (_e, id: unknown, rel: unknown, ref: unknown, from: unknown, to: unknown) => auto.meetingRange(id, rel, ref, from, to));
+  ipcMain.handle("nularche:meeting-release-ref", (_e, name: unknown) => auto.meetingReleaseRef(name));
+  ipcMain.handle("nularche:meeting-brief", (_e, input: unknown) => auto.meetingBrief(input));
+  ipcMain.handle("nularche:dictate", (_e, data: unknown, mime: unknown, clean: unknown) => auto.dictate(data, mime, clean));
 
   ipcMain.handle("nularche:ai-download", (_e, url: unknown) => {
     if (typeof url === "string" && ALLOWED_DOWNLOADS.has(url) && !dryRun) return shell.openExternal(url);
   });
 
   return {
+    /** Grapheus: dikte edilen ses → metin (anahtar ana süreçte). */
+    dictate: (data: string, mime: string, clean: boolean) => auto.dictate(data, mime, clean),
     onActivity: () => void onActivity(),
     /** Origin açıldığında: o ana kadar bağlanmış araçlar "yeni" sayılmaz. */
     resetBaseline: async () => {

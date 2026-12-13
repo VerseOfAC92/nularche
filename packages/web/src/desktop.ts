@@ -72,6 +72,13 @@ export interface CalendarLinkStatus {
   count: number;
 }
 
+/** Gemini dosya alanına yüklenmiş ses dosyası (içe aktarılan uzun kayıtlar). */
+export interface MeetingAudioRef {
+  uri: string;
+  name: string;
+  mime: string;
+}
+
 /** Etkinlik zamanı: tüm gün (bitiş günü hariç) ya da başlangıç–bitiş anı (ms). */
 export type EventTime = { allDay: true; start: string; end: string } | { allDay: false; start: number; end: number };
 export type AttendeeStatus = "accepted" | "declined" | "tentative" | "needs-action";
@@ -83,10 +90,12 @@ export interface CachedEvent {
   location?: string;
   url?: string;
   organizer?: { name?: string; email?: string };
-  attendees?: { name?: string; email?: string; status: AttendeeStatus; organizer?: boolean }[];
+  attendees?: { name?: string; email?: string; status: AttendeeStatus; organizer?: boolean; self?: boolean }[];
   /** Başlangıçtan kaç dakika önce. */
   alarms?: number[];
   recurring?: boolean;
+  /** Yinelenen etkinliğin dizisi (aynı dizinin örneklerinde aynı). */
+  series?: string;
 }
 /** Takvim ekranından yazılan etkinlik: verilmeyen ayrıntı değiştirilmez; `alarm: null` hatırlatmayı kaldırır. */
 export interface EventSaveInput {
@@ -181,6 +190,36 @@ export interface DesktopBridge {
   voiceStop?(): Promise<void> | void;
   transcribeVoice?(data: string, mime: string, language: string): Promise<{ ok: boolean; text?: string; error?: string; quota?: boolean }>;
   onVoiceEvent?(cb: (ev: VoiceEvent) => void): () => void;
+  /** Colloquium: toplantı bölümünü yazıya döker ve döküme yazar. */
+  meetingSegment?(meetingId: string, path: string, startSec: number): Promise<{ ok: boolean; text?: string; error?: string; needsAuto?: boolean; quota?: boolean }>;
+  /** Colloquium: toplantı notunu toparlar; sonuç Nularche AI'da önizleme önerisi olur. */
+  meetingEnhance?(meetingId: string, templateId: string | null, language: "tr" | "en", thread?: string): Promise<{ ok: boolean; requestId?: string; error?: string; needsAuto?: boolean }>;
+  /** İçe aktarılan büyük ses dosyasını Gemini dosya alanına yükler (küçükse null). */
+  meetingAudioRef?(path: string): Promise<{ ok: boolean; ref?: MeetingAudioRef | null; error?: string; needsAuto?: boolean }>;
+  meetingRange?(meetingId: string, path: string, ref: MeetingAudioRef | null, fromSec: number, toSec: number): Promise<{ ok: boolean; end?: boolean; error?: string; needsAuto?: boolean; quota?: boolean }>;
+  meetingReleaseRef?(name: string): Promise<void>;
+  /** Prodromos: yaklaşan toplantı için hazırlık notu. */
+  meetingBrief?(input: { title: string; when: string; people: string[]; context: string; language: "tr" | "en" }): Promise<{ ok: boolean; text?: string; error?: string; needsAuto?: boolean }>;
+  /** Grapheus: dikte edilen sesi metne çevirir. */
+  dictate?(data: string, mime: string, clean: boolean): Promise<{ ok: boolean; text?: string; error?: string; needsAuto?: boolean; quota?: boolean }>;
+  /** Grapheus (yalnızca masaüstü): her yerde sesli yazma kısayolu ve durumu. */
+  grapheusConfigure?(cfg: { enabled: boolean; shortcut: string; clean: boolean; paste: boolean; keepHistory: boolean }): Promise<{ ok: boolean; error?: string }>;
+  grapheusHistory?(): Promise<{ at: number; text: string }[]>;
+  grapheusClearHistory?(): Promise<void>;
+  grapheusPermission?(): Promise<{ accessibility: boolean | null }>;
+  /** Colloquium (masaüstü): bilgisayar sesinin (sistem sesi) kaydına izin verilmesi için Sistem Ayarları'nı açar. */
+  openAudioCapturePrivacy?(): Promise<void>;
+  /** Grapheus kayıt penceresi: sesi ana sürece verir (metin panoya yazılıp yapıştırılır). */
+  grapheusAudio?(data: string, mime: string): Promise<{ outcome: "pasted" | "copied" | "empty" | "error"; message?: string; action?: "accessibility" | "automation" }>;
+  openAutomation?(): Promise<void>;
+  /** Ayarlarda yeni kısayol kaydedilirken genel kısayolu bırakır / geri alır. */
+  grapheusSuspend?(on: boolean): Promise<void>;
+  grapheusCancel?(): Promise<void>;
+  onGrapheusToggle?(cb: () => void): () => void;
+  openAccessibility?(): Promise<void>;
+  /** Masaüstü bildirimi (ana süreç gösterir); tıklanınca `onNotifyClick` aynı etiketle çağrılır. */
+  notify?(tag: string, title: string, body: string): void;
+  onNotifyClick?(cb: (tag: string) => void): () => void;
   /** Mnemon (yalnızca masaüstü): zamanlayıcıya değişikliği bildirir; Apple Anımsatıcılar eşitlemesi (macOS). */
   remindersChanged?(): void;
   remindersAppleStatus?(): Promise<{ available: boolean; enabled?: boolean; lastSync?: number; lastError?: string | null }>;
@@ -325,6 +364,13 @@ export type AutoBridge = Required<
     | "voiceStop"
     | "transcribeVoice"
     | "onVoiceEvent"
+    | "meetingSegment"
+    | "meetingEnhance"
+    | "meetingAudioRef"
+    | "meetingRange"
+    | "meetingReleaseRef"
+    | "meetingBrief"
+    | "dictate"
   >
 >;
 

@@ -7,6 +7,7 @@ import "./studio/fonts.ts";
 import "./styles.css";
 import { installAutoLock } from "./autoLock.ts";
 import { installContextMenu } from "./contextMenu.ts";
+import { GrapheusPill } from "./colloquium/GrapheusPill.tsx";
 
 applyTheme();
 
@@ -16,11 +17,15 @@ function Root() {
   return <App />;
 }
 
-installContextMenu();
-installAutoLock();
+// Grapheus'un küçük kayıt penceresi (masaüstü): yalnızca kayıt göstergesi çizilir.
+const grapheus = location.hash === "#/grapheus";
+if (!grapheus) {
+  installContextMenu();
+  installAutoLock();
+}
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
-    <Root />
+    {grapheus ? <GrapheusPill /> : <Root />}
   </StrictMode>,
 );

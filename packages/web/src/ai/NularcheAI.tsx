@@ -18,6 +18,8 @@ import { autoBridge, copyText, desktop, webSession } from "../desktop.ts";
 import { AiSetup, isProviderConnected, preferredLauncher, useAiStatus } from "./AiSetup.tsx";
 import { useAutoStatus } from "./AutoModeSetup.tsx";
 import { aiActions, PROVIDER_LABEL, requestPrompt } from "./prompts.ts";
+import { matchEpodes, saveEpode, useEpodes, type Epode } from "./epodes.ts";
+import { mailtoUrl } from "../../../core/src/colloquium.ts";
 import { getLang, t } from "../i18n/index.ts";
 import { useDraggable } from "./useDraggable.ts";
 import { keys } from "../shortcuts.tsx";
@@ -57,6 +59,10 @@ function loadThread(): string {
   }
   return newThread();
 }
+/** Açık konuşma: toplantı notu toparlama gibi pencere dışından başlayan istekler bu konuşmada görünsün. */
+let activeThread: string | null = null;
+export const currentThread = (): string | null => activeThread;
+
 function saveThread(id: string): void {
   try {
     localStorage.setItem("nlc-nai-thread", id);
@@ -102,6 +108,33 @@ function ProposalCard({ p, onApply, onDiscard, onOpenNode }: { p: AiProposal; on
   );
 }
 
+/** Colloquium'un takip e-postası taslağı: kopyalanır ya da e-posta uygulamasında açılır (Nularche göndermez). */
+function EmailCard({ email, onToast }: { email: NonNullable<AiRequest["email"]>; onToast: (m: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const full = `${email.subject}\n\n${email.body}`;
+  return (
+    <div className="nai-proposal nai-email" data-testid="nai-email">
+      <button className="nai-proposal-head" onClick={() => setOpen(!open)}>
+        <Icon name="mail-forward" size={14} /> <span className="grow">{t("col.emailDraft", { subject: email.subject })}</span>
+      </button>
+      {open && (
+        <div className="nai-email-body">
+          {email.to.length > 0 && <p className="muted small">{t("col.emailTo", { to: email.to.join(", ") })}</p>}
+          <pre>{email.body}</pre>
+        </div>
+      )}
+      <div className="row nai-proposal-actions">
+        <button className="secondary" onClick={() => copyText(full).then(() => onToast(t("nai.copied")), () => onToast(t("nai.copyDenied")))}>
+          <Icon name="copy" size={14} /> {t("col.emailCopy")}
+        </button>
+        <a className="button secondary" href={mailtoUrl(email.to, email.subject, email.body)} onClick={(e) => (desktop ? (e.preventDefault(), window.open(mailtoUrl(email.to, email.subject, email.body), "_blank")) : undefined)}>
+          <Icon name="mail" size={14} /> {t("col.emailOpen")}
+        </a>
+      </div>
+    </div>
+  );
+}
+
 export function NularcheAI({
   open,
   onOpenChange,
@@ -123,6 +156,9 @@ export function NularcheAI({
   const [auto, refreshAuto] = useAutoStatus(aiTick);
   const [requests, setRequests] = useState<AiRequest[]>([]);
   const [text, setText] = useState("");
+  const [epodes] = useEpodes();
+  const [epodeIdx, setEpodeIdx] = useState(0);
+  const epodeHits = useMemo(() => matchEpodes(epodes, text), [epodes, text]);
   const [useSelection, setUseSelection] = useState(true);
   const [sending, setSending] = useState(false);
   // Yalnızca cevap: yapay zekâ notları değiştiremez (soru sormak ya da özet istemek için güvenli mod).
@@ -132,6 +168,7 @@ export function NularcheAI({
   const [assistantName] = usePref<string>("eidolonName", "");
   const name = assistantName.trim() || "Nularche AI";
   const [thread, setThread] = useState(loadThread);
+  activeThread = thread;
   const panelRef = useRef<HTMLDivElement>(null);
   const [panelStyle, setPanelStyle] = useState<React.CSSProperties>({});
   const [voiceName] = usePref<string>("eidolonVoice", "Puck");
@@ -269,7 +306,16 @@ export function NularcheAI({
       void sendRef.current?.("🎬 YouTube", t("vid.aiPrompt"), url);
     };
     window.addEventListener("nularche:video-notes", onVideo);
-    return () => window.removeEventListener("nularche:video-notes", onVideo);
+    // Colloquium: toparlanan toplantı notu bu konuşmada önizleme olarak açılır.
+    const onShow = () => {
+      onOpenChange(true);
+      api.aiState().then((st) => setRequests(st.requests), () => undefined);
+    };
+    window.addEventListener("nularche:ai-show", onShow);
+    return () => {
+      window.removeEventListener("nularche:video-notes", onVideo);
+      window.removeEventListener("nularche:ai-show", onShow);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   useEffect(() => {
@@ -443,6 +489,12 @@ export function NularcheAI({
     } finally {
       setSending(false);
     }
+  }
+
+  /** Epode: kayıtlı istem açık nota (seçim varsa yalnızca seçime) uygulanır. */
+  function runEpode(e: Epode) {
+    setText("");
+    void send(e.name, selection ? `${e.prompt} ${t("nai.onlySelection")}` : e.prompt);
   }
 
   async function cancel(r: AiRequest) {
@@ -654,6 +706,7 @@ export function NularcheAI({
                 {(r.proposals ?? []).map((p) => (
                   <ProposalCard key={p.id} p={p} onApply={() => void applyProposal(r, p)} onDiscard={() => void discardProposal(r, p)} onOpenNode={onOpenNode} />
                 ))}
+                {r.email && <EmailCard email={r.email} onToast={onToast} />}
                 {(r.memoryProposals ?? []).filter((m) => m.status === "pending").map((m) => (
                   <div key={m.id} className="nai-memory" data-testid="nai-memory">
                     <span className="grow">
@@ -728,6 +781,15 @@ export function NularcheAI({
                 ))}
               </div>
             )}
+            {epodes.length > 0 && (
+              <div className="nai-actions nai-epodes" data-testid="nai-epodes">
+                {epodes.slice(0, 12).map((e) => (
+                  <button key={e.id} disabled={sending} title={e.prompt} onClick={() => runEpode(e)}>
+                    <span className="nai-act-icon"><Icon name="wand" size={14} /></span> {e.name}
+                  </button>
+                ))}
+              </div>
+            )}
             <form
               className="nai-input"
               onSubmit={(e) => {
@@ -735,11 +797,30 @@ export function NularcheAI({
                 void send(text.trim().slice(0, 60), text);
               }}
             >
+              {epodeHits.length > 0 && (
+                <div className="nai-slash" role="listbox" data-testid="nai-slash">
+                  {epodeHits.map((e, i) => (
+                    <button key={e.id} type="button" role="option" aria-selected={i === epodeIdx} className={i === epodeIdx ? "on" : ""} onMouseDown={(ev) => (ev.preventDefault(), runEpode(e))}>
+                      <Icon name="wand" size={14} /> <b>{e.name}</b> <span className="muted small">{e.prompt}</span>
+                    </button>
+                  ))}
+                </div>
+              )}
               <textarea
                 value={text}
                 placeholder={t("nai.placeholder", { ai })}
-                onChange={(e) => setText(e.target.value)}
+                onChange={(e) => (setText(e.target.value), setEpodeIdx(0))}
                 onKeyDown={(e) => {
+                  if (epodeHits.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                    e.preventDefault();
+                    setEpodeIdx((i) => (i + (e.key === "ArrowDown" ? 1 : epodeHits.length - 1)) % epodeHits.length);
+                    return;
+                  }
+                  if (epodeHits.length && (e.key === "Enter" || e.key === "Tab") && !e.shiftKey) {
+                    e.preventDefault();
+                    runEpode(epodeHits[Math.min(epodeIdx, epodeHits.length - 1)]);
+                    return;
+                  }
                   if (e.key === "Enter" && !e.shiftKey) {
                     e.preventDefault();
                     void send(text.trim().slice(0, 60), text);
@@ -756,6 +837,23 @@ export function NularcheAI({
                   data-testid="nai-mic"
                 >
                   <Icon name={voiceMode !== "off" ? "player-pause" : "microphone"} size={18} />
+                </button>
+              )}
+              {text.trim().length > 8 && !text.startsWith("/") && (
+                <button
+                  type="button"
+                  className="nai-mic"
+                  title={t("epo.saveHint")}
+                  data-testid="nai-save-epode"
+                  onClick={() => {
+                    const name = window.prompt(t("epo.namePrompt"), text.trim().slice(0, 40));
+                    if (name?.trim()) {
+                      saveEpode(name, text);
+                      onToast(t("epo.saved", { name: name.trim() }));
+                    }
+                  }}
+                >
+                  <Icon name="wand" size={18} />
                 </button>
               )}
               <button className="primary" disabled={!text.trim() || sending}>

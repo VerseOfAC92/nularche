@@ -5,6 +5,7 @@ import { locale, t } from "../i18n/index.ts";
 import { Icon, type IconName } from "../ui/Icon.tsx";
 import { useEscape } from "../useEscape.ts";
 import { linkify, plainDescription, type CalEvent } from "./calendar-model.ts";
+import { openProdromos } from "../colloquium/prodromos.ts";
 import type { AttendeeStatus } from "../desktop.ts";
 
 const STATUS_ICON: Record<AttendeeStatus, IconName> = { accepted: "circle-check", declined: "circle-x", tentative: "help-circle", "needs-action": "help-circle" };
@@ -59,7 +60,7 @@ function urlLabel(url: string): string {
   }
 }
 
-export function EventDetail({ event, onClose, onEdit, onDelete }: { event: CalEvent; onClose: () => void; onEdit: () => void; onDelete: () => void }) {
+export function EventDetail({ event, onClose, onEdit, onDelete, onMeeting }: { event: CalEvent; onClose: () => void; onEdit: () => void; onDelete: () => void; onMeeting?: () => void }) {
   useEscape(onClose);
   const ev = event.view!;
   const description = ev.description ? plainDescription(ev.description) : "";
@@ -136,6 +137,16 @@ export function EventDetail({ event, onClose, onEdit, onDelete }: { event: CalEv
             </div>
           )}
         </div>
+        {onMeeting && (
+          <div className="cal-detail-meeting">
+            <button className="primary small-btn" onClick={onMeeting} data-testid="cal-meeting-note">
+              <Icon name="microphone" size={15} /> {t("col.meetingNote")}
+            </button>
+            <button className="secondary small-btn" onClick={() => (onClose(), openProdromos(ev))} data-testid="cal-prodromos">
+              <Icon name="calendar-event" size={15} /> {t("pro.prepare")}
+            </button>
+          </div>
+        )}
         <div className="dialog-actions">
           <button className="danger" onClick={onDelete}>
             <Icon name="trash" size={15} /> {t("cal.delete")}

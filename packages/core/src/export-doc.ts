@@ -1,5 +1,6 @@
-// Kelime işlemci biçimleri: bir Node'u RTF (TextEdit, Pages, Word) ya da DOCX (Word, Pages, LibreOffice) olarak üretir.
-// Markdown önce `marked` ile ayrıştırılıp basit bir blok/metin parçası modeline çevrilir; iki yazıcı da bu modeli kullanır.
+// Kelime işlemci ve düz metin biçimleri: bir Node'u RTF (TextEdit, Pages, Word), DOCX (Word, Pages, LibreOffice) ya da
+// TXT olarak üretir. Markdown önce `marked` ile ayrıştırılıp basit bir blok/metin parçası modeline çevrilir; üç yazıcı da
+// bu modeli kullanır (liste numaraları, iç içe maddeler ve madde içindeki paragraflar hepsinde aynı yapıdadır).
 
 import { VIDEO_LINE_G } from "./video-embed.ts";
 import { exportBodyOf } from "./manuscript.ts";
@@ -8,7 +9,7 @@ import { zipSync } from "fflate";
 import { Lexer, type Token, type Tokens } from "marked";
 import { resolveLink } from "./links.ts";
 import { ATTACHMENTS_DIR, NodeError, type NodeStore } from "./node-store.ts";
-import { exportableMarkdown, isLockedBody, plainText } from "./note-text.ts";
+import { exportableMarkdown, isLockedBody } from "./note-text.ts";
 
 const { posix } = path;
 
@@ -38,9 +39,11 @@ interface ImageRef {
 type Align = "left" | "center" | "right" | "justify";
 
 type Block =
-  | { kind: "p"; runs: Run[]; align?: Align; rtl?: boolean; indent?: number; quote?: boolean }
+  /** `listDepth`: paragraf bir liste maddesinin içindeyse o maddenin derinliği + 1 (maddenin metin hizasına girintilenir). */
+  | { kind: "p"; runs: Run[]; align?: Align; rtl?: boolean; indent?: number; quote?: boolean; listDepth?: number }
   | { kind: "h"; level: number; runs: Run[]; align?: Align; rtl?: boolean }
-  | { kind: "li"; runs: Run[]; depth: number; ordered: boolean; index: number; checked?: boolean }
+  /** `list`: maddenin ait olduğu listenin kimliği; `start`: o listenin ilk numarası (her numaralı liste kendi sayacıyla). */
+  | { kind: "li"; runs: Run[]; depth: number; ordered: boolean; index: number; list: number; start: number; checked?: boolean }
   | { kind: "code"; text: string }
   | { kind: "hr" }
   | { kind: "table"; rows: Run[][][] }
@@ -93,6 +96,7 @@ async function toBlocks(store: NodeStore, notePath: string, body: string): Promi
   let align: Align | undefined;
   let rtl = false;
   let indent = 0;
+  let lists = 0;
 
   const inline = (toks: Token[] | undefined, base: Style = {}): Run[] => {
     const runs: Run[] = [];
@@ -171,12 +175,12 @@ async function toBlocks(store: NodeStore, notePath: string, body: string): Promi
           const p = tk as Tokens.Paragraph;
           const onlyImages = p.tokens.every((x) => x.type === "image" || (x.type === "text" && !x.raw.trim()));
           if (onlyImages) await pushImages(p.tokens);
-          else out.push({ kind: "p", runs: highlight(inline(p.tokens)), align, rtl, indent, quote });
+          else out.push({ kind: "p", runs: highlight(inline(p.tokens)), align, rtl, indent, quote, ...(depth ? { listDepth: depth } : {}) });
           break;
         }
         case "text": {
           const t = tk as Tokens.Text;
-          out.push({ kind: "p", runs: inline(t.tokens ?? [{ type: "text", raw: t.raw, text: t.text } as Tokens.Text]), align, rtl, indent, quote });
+          out.push({ kind: "p", runs: inline(t.tokens ?? [{ type: "text", raw: t.raw, text: t.text } as Tokens.Text]), align, rtl, indent, quote, ...(depth ? { listDepth: depth } : {}) });
           break;
         }
         case "blockquote":
@@ -184,11 +188,13 @@ async function toBlocks(store: NodeStore, notePath: string, body: string): Promi
           break;
         case "list": {
           const l = tk as Tokens.List;
-          let index = typeof l.start === "number" ? l.start : 1;
+          const start = typeof l.start === "number" ? l.start : 1;
+          const list = ++lists;
+          let index = start;
           for (const item of l.items) {
             const [first, ...rest] = item.tokens;
             const firstRuns = first && (first.type === "text" || first.type === "paragraph") ? inline((first as Tokens.Text).tokens ?? []) : [];
-            out.push({ kind: "li", runs: firstRuns, depth, ordered: l.ordered, index: index++, checked: item.task ? !!item.checked : undefined });
+            out.push({ kind: "li", runs: firstRuns, depth, ordered: l.ordered, index: index++, list, start, checked: item.task ? !!item.checked : undefined });
             const nested = first && (first.type === "text" || first.type === "paragraph") ? rest : item.tokens;
             await walk(nested, quote, depth + 1);
           }
@@ -281,6 +287,10 @@ function parseColor(c: string | undefined): [number, number, number] | null {
   return [(v >> 16) & 255, (v >> 8) & 255, v & 255];
 }
 
+/** RTF liste girintisi (twip): işaret ile metin arası ve her derinliğin metin başlangıcı. */
+const RTF_HANG = 360;
+const rtfListText = (depth: number) => 720 + depth * 360;
+
 function renderRtf(title: string, blocks: Block[]): string {
   const colors: string[] = ["0;102;204", "0;0;0"]; // 1: bağlantı mavisi, 2: siyah
   const colorIndex = (c: string | undefined) => {
@@ -319,13 +329,16 @@ function renderRtf(title: string, blocks: Block[]): string {
       case "h":
         body.push(`${para(b.align, b.rtl)}\\sb240{\\b\\fs${sizes[b.level] ?? 24} ${runs(b.runs)}}\\par`);
         break;
-      case "p":
-        body.push(`${para(b.align, b.rtl)}${b.quote ? "\\li560\\cf2" : b.indent ? `\\li${b.indent * 560}` : ""} ${runs(b.runs)}\\par`);
+      case "p": {
+        const left = b.listDepth ? rtfListText(b.listDepth - 1) : b.quote ? 560 : b.indent ? b.indent * 560 : 0;
+        body.push(`${para(b.align, b.rtl)}${left ? `\\li${left}` : ""}${b.quote ? "\\cf2" : ""} ${runs(b.runs)}\\par`);
         break;
+      }
       case "li": {
         const bullet = b.checked !== undefined ? (b.checked ? "☑" : "☐") : b.ordered ? `${b.index}.` : "•";
-        const li = 360 + b.depth * 360;
-        body.push(`\\pard\\sa80\\li${li + 280}\\fi-280 ${rtfText(bullet)}\\tab ${runs(b.runs)}\\par`);
+        // Asılı girinti: işaret sol kenarda, metin (ve alt satırları) aynı sekme durağında başlar.
+        const text = rtfListText(b.depth);
+        body.push(`\\pard\\sa80\\tx${text}\\li${text}\\fi-${RTF_HANG} ${rtfText(bullet)}\\tab ${runs(b.runs)}\\par`);
         break;
       }
       case "code":
@@ -368,6 +381,14 @@ function renderDocx(title: string, blocks: Block[]): Uint8Array {
   const media: Record<string, Uint8Array> = {};
   let relId = 10;
   let numUsed = false;
+  // Her numaralı liste ayrı bir numaralandırma örneği alır (Word aynı örneği paylaşan listeleri sürdürür).
+  const orderedNums = new Map<number, { numId: number; depth: number; start: number }>();
+  const numIdOf = (b: Extract<Block, { kind: "li" }>) => {
+    if (!b.ordered) return 1;
+    let n = orderedNums.get(b.list);
+    if (!n) orderedNums.set(b.list, (n = { numId: 3 + orderedNums.size, depth: Math.min(b.depth, 8), start: b.start }));
+    return n.numId;
+  };
   const run = (r: Run): string => {
     if (r.br) return "<w:r><w:br/></w:r>";
     const rgb = parseColor(r.color);
@@ -400,15 +421,15 @@ function renderDocx(title: string, blocks: Block[]): Uint8Array {
         break;
       case "p":
         body.push(
-          `<w:p>${pPr(`${b.quote ? '<w:pStyle w:val="Quote"/>' : ""}${b.rtl ? "<w:bidi/>" : ""}${b.indent ? `<w:ind w:left="${b.indent * 567}"/>` : ""}${jc(b.align)}`)}${runs(b.runs)}</w:p>`,
+          `<w:p>${pPr(`${b.quote ? '<w:pStyle w:val="Quote"/>' : ""}${b.rtl ? "<w:bidi/>" : ""}${b.listDepth ? `<w:ind w:left="${720 + (b.listDepth - 1) * 360}"/>` : b.indent ? `<w:ind w:left="${b.indent * 567}"/>` : ""}${jc(b.align)}`)}${runs(b.runs)}</w:p>`,
         );
         break;
       case "li": {
         if (b.checked !== undefined) {
-          body.push(`<w:p>${pPr(`<w:ind w:left="${360 + b.depth * 360}"/>`)}${run({ text: b.checked ? "☑ " : "☐ " })}${runs(b.runs)}</w:p>`);
+          body.push(`<w:p>${pPr(`<w:ind w:left="${720 + b.depth * 360}" w:hanging="360"/>`)}${run({ text: b.checked ? "☑ " : "☐ " })}${runs(b.runs)}</w:p>`);
         } else {
           numUsed = true;
-          body.push(`<w:p>${pPr(`<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="${Math.min(b.depth, 8)}"/><w:numId w:val="${b.ordered ? 2 : 1}"/></w:numPr>`)}${runs(b.runs)}</w:p>`);
+          body.push(`<w:p>${pPr(`<w:pStyle w:val="ListParagraph"/><w:numPr><w:ilvl w:val="${Math.min(b.depth, 8)}"/><w:numId w:val="${numIdOf(b)}"/></w:numPr>`)}${runs(b.runs)}</w:p>`);
         }
         break;
       }
@@ -457,7 +478,7 @@ function renderDocx(title: string, blocks: Block[]): Uint8Array {
   const styles = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:styles ${W}><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri" w:eastAsia="Calibri"/><w:sz w:val="24"/><w:lang w:val="tr-TR"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/></w:pPr></w:pPrDefault></w:docDefaults><w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style><w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="240"/></w:pPr><w:rPr><w:b/><w:sz w:val="52"/></w:rPr></w:style>${[48, 36, 30, 26, 24, 24].map((s, i) => heading(i + 1, s)).join("")}<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:pPr><w:ind w:left="567"/></w:pPr><w:rPr><w:i/><w:color w:val="555555"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="0"/><w:shd w:val="clear" w:color="auto" w:fill="F2F2F2"/></w:pPr><w:rPr><w:rFonts w:ascii="Menlo" w:hAnsi="Menlo"/><w:sz w:val="20"/></w:rPr></w:style><w:style w:type="paragraph" w:styleId="ListParagraph"><w:name w:val="List Paragraph"/><w:basedOn w:val="Normal"/><w:pPr><w:spacing w:after="60"/></w:pPr></w:style><w:style w:type="table" w:styleId="TableGrid"><w:name w:val="Table Grid"/></w:style></w:styles>`;
   const lvl = (i: number, ordered: boolean) =>
     `<w:lvl w:ilvl="${i}"><w:start w:val="1"/><w:numFmt w:val="${ordered ? (i % 3 === 1 ? "lowerLetter" : i % 3 === 2 ? "lowerRoman" : "decimal") : "bullet"}"/><w:lvlText w:val="${ordered ? `%${i + 1}.` : ["•", "◦", "▪"][i % 3]}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="${720 + i * 360}" w:hanging="360"/></w:pPr></w:lvl>`;
-  const numbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:numbering ${W}><w:abstractNum w:abstractNumId="0">${Array.from({ length: 9 }, (_v, i) => lvl(i, false)).join("")}</w:abstractNum><w:abstractNum w:abstractNumId="1">${Array.from({ length: 9 }, (_v, i) => lvl(i, true)).join("")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num></w:numbering>`;
+  const numbering = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<w:numbering ${W}><w:abstractNum w:abstractNumId="0">${Array.from({ length: 9 }, (_v, i) => lvl(i, false)).join("")}</w:abstractNum><w:abstractNum w:abstractNumId="1">${Array.from({ length: 9 }, (_v, i) => lvl(i, true)).join("")}</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num><w:num w:numId="2"><w:abstractNumId w:val="1"/></w:num>${[...orderedNums.values()].map((n) => `<w:num w:numId="${n.numId}"><w:abstractNumId w:val="1"/><w:lvlOverride w:ilvl="${n.depth}"><w:startOverride w:val="${n.start}"/></w:lvlOverride></w:num>`).join("")}</w:numbering>`;
   const docRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>${numUsed ? '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering" Target="numbering.xml"/>' : ""}${rels.join("")}</Relationships>`;
   const types = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Default Extension="jpeg" ContentType="image/jpeg"/><Default Extension="gif" ContentType="image/gif"/><Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/><Override PartName="/word/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml"/>${numUsed ? '<Override PartName="/word/numbering.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml"/>' : ""}<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/></Types>`;
   const rootRels = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/></Relationships>`;
@@ -477,6 +498,69 @@ function renderDocx(title: string, blocks: Block[]): Uint8Array {
   return zipSync(files);
 }
 
+// ---------------------------------------------------------------- TXT
+
+/** Düz metin: madde işaretleri, numaralar ve girintiler korunur; bağlantının adresi metninden farklıysa parantezde yazılır. */
+function renderTxt(title: string, blocks: Block[]): string {
+  const text = (rs: Run[]) => {
+    let out = "";
+    for (let i = 0; i < rs.length; i++) {
+      const r = rs[i];
+      if (r.br) {
+        out += "\n";
+        continue;
+      }
+      out += r.text;
+      const next = rs[i + 1];
+      // Bir bağlantının son parçasından sonra adresi eklenir.
+      if (r.link && next?.link !== r.link && /^(https?|mailto):/i.test(r.link)) {
+        let label = r.text;
+        for (let j = i - 1; j >= 0 && rs[j].link === r.link; j--) label = rs[j].text + label;
+        if (label.trim() !== r.link && label.trim() !== r.link.replace(/^mailto:/i, "")) out += ` (${r.link})`;
+      }
+    }
+    return out;
+  };
+  const pad = (n: number) => "   ".repeat(n);
+  const lines: string[] = [title, "=".repeat(Math.min(60, [...title].length)), ""];
+  let prev: Block["kind"] | null = null;
+  for (const b of blocks) {
+    if (b.kind === "image") continue;
+    // Liste maddeleri arka arkaya gelir; diğer bloklar arasında boş satır bırakılır.
+    if (prev && !(b.kind === "li" && prev === "li")) lines.push("");
+    switch (b.kind) {
+      case "h": {
+        const t = text(b.runs);
+        lines.push(t, (b.level <= 2 ? "=" : "-").repeat(Math.min(60, [...t].length)));
+        break;
+      }
+      case "p": {
+        const indent = b.listDepth ? pad(b.listDepth) : b.quote ? "> " : b.indent ? pad(b.indent) : "";
+        lines.push(text(b.runs).split("\n").map((l) => indent + l).join("\n"));
+        break;
+      }
+      case "li": {
+        const marker = b.checked !== undefined ? (b.checked ? "[x]" : "[ ]") : b.ordered ? `${b.index}.` : "-";
+        // Maddenin satır sonları işaretin hizasından devam eder.
+        const cont = pad(b.depth) + " ".repeat(marker.length + 1);
+        lines.push(text(b.runs).split("\n").map((l, i) => (i ? cont : `${pad(b.depth)}${marker} `) + l).join("\n"));
+        break;
+      }
+      case "code":
+        lines.push(b.text.split("\n").map((l) => `    ${l}`).join("\n"));
+        break;
+      case "hr":
+        lines.push("—".repeat(20));
+        break;
+      case "table":
+        lines.push(b.rows.map((row) => row.map(text).join(" | ")).join("\n"));
+        break;
+    }
+    prev = b.kind;
+  }
+  return `${lines.join("\n").replace(/\n{3,}/g, "\n\n").trim()}\n`;
+}
+
 export type DocFormat = "rtf" | "docx" | "txt";
 
 /** Sayfayı RTF, DOCX ya da düz metin olarak üretir. Kilitli sayfalar dışa aktarılamaz. */
@@ -486,8 +570,8 @@ export async function exportPageDocument(store: NodeStore, ref: string, format: 
   // Manuskriptler derlenmiş metinleriyle (bölümler sırasıyla) dışa aktarılır.
   const node = { ...doc, body: await exportBodyOf(store, doc) };
   const base = node.title.replace(/[\\/:*?"<>|]/g, "-");
-  if (format === "txt") return { name: `${base}.txt`, data: new TextEncoder().encode(`${node.title}\n\n${plainText(node.body)}\n`), mime: "text/plain; charset=utf-8" };
   const blocks = await toBlocks(store, node.path, node.body);
+  if (format === "txt") return { name: `${base}.txt`, data: new TextEncoder().encode(renderTxt(node.title, blocks)), mime: "text/plain; charset=utf-8" };
   if (format === "rtf") return { name: `${base}.rtf`, data: new TextEncoder().encode(renderRtf(node.title, blocks)), mime: "application/rtf" };
   return { name: `${base}.docx`, data: renderDocx(node.title, blocks), mime: "application/vnd.openxmlformats-officedocument.wordprocessingml.document" };
 }

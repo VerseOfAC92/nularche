@@ -25,6 +25,8 @@ import { compileManuscript } from "../../core/src/manuscript.ts";
 import type { CommentStore } from "../../core/src/comments.ts";
 import { CAPTURE_KINDS, captureText, promoteCapture, readCaptureConfig, writeCaptureConfig, type CaptureKind } from "../../core/src/capture.ts";
 import { AiMemory } from "../../core/src/ai-memory.ts";
+import { addMarker, addSegment, createMeeting, ensurePeople, sweepRetention } from "../../core/src/colloquium-store.ts";
+import { meetingLabels, parsePerson, RETENTION_CHOICES, type MeetingPerson } from "../../core/src/colloquium.ts";
 
 export type ApiEvent = "change" | "ai" | "comments" | "reminders";
 
@@ -278,6 +280,53 @@ export function createApi(ctx: ApiContext): Api {
       if (method === "DELETE" && parts[1] && !parts[2]) {
         await reminders.remove(parts[1]);
         return json(200, { deleted: parts[1] });
+      }
+      return failure(404, "not_found", "unknown_endpoint");
+    }
+    if (parts[0] === "colloquium") {
+      // Colloquium: toplantı notları (core/src/colloquium-store.ts). Yazıya dökme ve toparlama yapay zekâ servisindedir.
+      const b = method === "POST" ? await readJson(request, 256 * 1024) : {};
+      const labels = meetingLabels(b.lang);
+      const people = (v: unknown): (MeetingPerson & { self?: boolean })[] =>
+        Array.isArray(v) ? v.flatMap((a) => { const p = parsePerson(a); return p ? [{ ...p, ...((a as { self?: unknown })?.self === true ? { self: true } : {}) }] : []; }).slice(0, 200) : [];
+      const numOr = (v: unknown, d: number) => (typeof v === "number" && Number.isFinite(v) ? v : d);
+      if (method === "POST" && parts[1] === "meetings" && !parts[2]) {
+        return json(
+          201,
+          await createMeeting(store, {
+            title: str(b.title) ?? "",
+            seriesTitle: str(b.seriesTitle),
+            start: numOr(b.start, Date.now()),
+            end: typeof b.end === "number" ? b.end : undefined,
+            event: str(b.event),
+            series: str(b.series),
+            attendees: people(b.attendees),
+            template: str(b.template),
+            parentNodeId: str(b.parentNodeId) ?? null,
+            seriesFolders: b.seriesFolders !== false,
+            people: { enabled: b.peopleEnabled === true, parentNodeId: str(b.peopleParentId) ?? null },
+            ownEmails: Array.isArray(b.ownEmails) ? b.ownEmails.filter((e): e is string => typeof e === "string").slice(0, 20) : [],
+            labels,
+          }),
+        );
+      }
+      if (method === "POST" && parts[1] === "people" && !parts[2]) {
+        return json(200, await ensurePeople(store, people(b.attendees), str(b.parentNodeId) ?? null, labels));
+      }
+      if (method === "POST" && parts[1] === "retention" && !parts[2]) {
+        const days = numOr(b.days, 0);
+        if (!(RETENTION_CHOICES as readonly number[]).includes(days)) return failure(400, "invalid", "meeting_invalid");
+        return json(200, await sweepRetention(store, days));
+      }
+      if (method === "POST" && parts[1] && parts[2] === "segment") {
+        const audio = str(b.audio);
+        if (!audio) return failure(400, "invalid", "meeting_invalid");
+        const doc = await addSegment(store, parts[1], { audio, startSec: numOr(b.startSec, 0), endSec: numOr(b.endSec, 0) }, labels.transcript);
+        return json(200, { transcript: doc.id });
+      }
+      if (method === "POST" && parts[1] && parts[2] === "marker") {
+        const doc = await addMarker(store, parts[1], b.kind === "end" ? labels.offRecordEnd : labels.offRecord, numOr(b.atSec, 0), labels.transcript);
+        return json(200, { transcript: doc.id });
       }
       return failure(404, "not_found", "unknown_endpoint");
     }

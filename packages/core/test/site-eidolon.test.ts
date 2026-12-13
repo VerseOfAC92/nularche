@@ -35,6 +35,10 @@ test("sorular doğru yanıtla eşleşir; bilinmeyen soru boş kalır", () => {
    ["Google Takvim bağlanıyor mu?", "calendar"], ["Are there templates?", "templates"], ["Can I import from Obsidian?", "export"], ["Word'e aktarabilir miyim?", "export"],
    ["What does Arche mean?", "names"], ["Türkçe destekliyor mu?", "language"], ["How do I update?", "updates"], ["Who made this?", "who"], ["Does it work without internet?", "offline"],
    ["Çevrimdışı çalışır mı?", "offline"], ["Open source mu?", "license"], ["Can I take notes on a YouTube video?", "video"], ["Videoya zaman damgası ekleyebilir miyim?", "video"], ["Does it have reminders?", "reminders"], ["Hatırlatıcı kurabilir miyim?", "reminders"], ["Apple Reminders ile çalışıyor mu?", "reminders"], ["What is the weather today?", "-"],
+   ["Can it take meeting notes?", "meetings"], ["Toplantıyı kaydedip yazıya döker mi?", "meetings"], ["Does it record Zoom calls?", "meetings"],
+   ["What is Prodromos?", "meetingprep"], ["Toplantıdan önce hazırlık yapıyor mu?", "meetingprep"], ["Does it keep a page for each person?", "people"],
+   ["Kişi sayfaları var mı?", "people"], ["Can I dictate into any app?", "dictation"], ["Başka uygulamalara sesle yazabilir miyim?", "dictation"],
+   ["What is an Epode?", "epode"], ["Kayıtlı komut oluşturabilir miyim?", "epode"], ["Are there meeting templates?", "meetings"],
   ];
   const wrong = qs.filter(([q, want]) => (rank(q, KNOWLEDGE)[0]?.entry.id ?? "-") !== want);
   assert.deepEqual(wrong, []);

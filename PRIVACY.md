@@ -1,6 +1,6 @@
 # Nularche Privacy Policy
 
-*Last updated: 5 December 2026 (YouTube videos and reminders)*
+*Last updated: 13 December 2026 (meeting notes and voice typing)*
 
 Nularche is a free, open-source notes app that runs on your own computer. It is made by VerseOfAC
 (verseofac@gmail.com). This policy explains what happens to your data when you use Nularche, including
@@ -86,6 +86,27 @@ you make a request.
   never synced.
 - **Prooimion** (the daily summary) is built on your computer from your own data; it is sent to Gemini only if you
   ask Eidolon to read it aloud.
+
+## Meeting notes and voice typing
+
+- **Recordings.** When you record a meeting (Colloquium), the audio from your microphone and, if you choose, your
+  computer's audio (or, in the browser, a tab you share) is saved as files in your Origin's `Attachments` folder. On a
+  Mac, macOS asks once for "System Audio Recording"; Nularche never records your screen. Nularche shows a notice before
+  your first recording; many countries require everyone in a meeting to agree to being recorded, and telling them is
+  your responsibility.
+- **Transcripts and meeting notes.** Each part of a recording is sent to Google's Gemini API with your own key to be
+  transcribed, together with the names of the participants and your Onomasticon terms. To enhance a meeting note, your
+  notes and the transcript are sent the same way. Long imported recordings are uploaded to Gemini's file storage with
+  your key and deleted when the transcript is done (Google deletes such files after 48 hours in any case). On
+  Gemini's free tier Google may use what you send to improve its products; use the paid tier for confidential
+  meetings. You can have transcripts and their recordings moved to the Trash after a set time.
+- **Meeting prep and people pages** (Prodromos, Prosopon) are built on your computer from your own notes and calendar.
+  A prep note is written by Gemini only when you ask, from your previous meeting notes with those participants
+  (never locked or Crypta notes). Participant names and email addresses come from your calendar and stay in your notes.
+- **Voice typing** (Grapheus, desktop app) records only between two presses of your shortcut. The audio is sent to
+  Gemini with your key and not stored; the text is put on your clipboard and, if you allow it, pasted into the app you
+  are using (macOS asks for Accessibility permission). Recent dictations are kept only on your computer if you turn
+  that on (7 days, at most 20).
 
 ## Other connections
 

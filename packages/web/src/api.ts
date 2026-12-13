@@ -30,6 +30,31 @@ export interface PageFields {
   archeLock?: { salt: string; iter: number; check: string; hint?: string; v?: 2 };
   /** Crypta zarfı (tam şifreli Arche'deki notun şifreli başlığı, alanları ve ağaç yeri); yalnızca crypta.ts açar. */
   sealed?: string;
+  /** Colloquium: toplantı notu ya da yinelenen toplantının klasörü. */
+  meeting?: MeetingFields;
+  /** Prosopon: kişi sayfası. */
+  person?: { email?: string };
+}
+
+export type { MeetingFields, MeetingPerson } from "../../core/src/colloquium.ts";
+import type { MeetingFields, MeetingPerson } from "../../core/src/colloquium.ts";
+
+/** Takvimden ya da elle açılan toplantı notu. */
+export interface MeetingCreateInput {
+  title: string;
+  seriesTitle?: string;
+  start: number;
+  end?: number;
+  event?: string;
+  series?: string;
+  attendees?: (MeetingPerson & { self?: boolean })[];
+  template?: string;
+  parentNodeId?: string | null;
+  seriesFolders?: boolean;
+  peopleEnabled?: boolean;
+  peopleParentId?: string | null;
+  ownEmails?: string[];
+  lang: "tr" | "en";
 }
 
 export type PageFieldPatch = { [K in keyof PageFields]?: PageFields[K] | null };
@@ -123,6 +148,8 @@ export interface AiRequest {
   proposals?: AiProposal[];
   memoryProposals?: AiMemoryProposal[];
   voice?: boolean;
+  /** Colloquium: takip e-postası taslağı. */
+  email?: { to: string[]; subject: string; body: string };
 }
 
 /** Nularche AI'nın önizleme önerisi (core/src/ai-activity.ts ile aynı sözleşme). */
@@ -401,6 +428,15 @@ const rawApi = {
   aiApply: (id: string, proposal: string) => request<{ proposal: AiProposal; nodeId?: string }>("POST", `/api/ai/requests/${enc(id)}/apply`, { proposal }),
   aiDiscard: (id: string, proposal: string) => request<AiProposal>("POST", `/api/ai/requests/${enc(id)}/discard`, { proposal }),
   aiMemoryAnswer: (id: string, proposal: string, action: "save" | "dismiss") => request<AiMemoryProposal>("POST", `/api/ai/requests/${enc(id)}/memory`, { proposal, action }),
+  colloquiumCreate: (input: MeetingCreateInput) =>
+    request<{ note: NodeDoc; existing: boolean; parentNodeId: string; peopleParentId?: string }>("POST", "/api/colloquium/meetings", input),
+  colloquiumSegment: (id: string, input: { audio: string; startSec: number; endSec: number; lang: "tr" | "en" }) =>
+    request<{ transcript: string }>("POST", `/api/colloquium/${enc(id)}/segment`, input),
+  colloquiumMarker: (id: string, input: { kind: "start" | "end"; atSec: number; lang: "tr" | "en" }) =>
+    request<{ transcript: string }>("POST", `/api/colloquium/${enc(id)}/marker`, input),
+  colloquiumRetention: (days: number) => request<{ trashed: number }>("POST", "/api/colloquium/retention", { days }),
+  colloquiumPeople: (attendees: MeetingPerson[], parentNodeId: string | null, lang: "tr" | "en") =>
+    request<{ titles: string[]; parentId: string }>("POST", "/api/colloquium/people", { attendees, parentNodeId, lang }),
   reminders: () => request<{ reminders: Reminder[] }>("GET", "/api/reminders").then((r) => r.reminders),
   reminderAdd: (draft: ReminderDraft) => request<Reminder>("POST", "/api/reminders", draft),
   reminderUpdate: (id: string, patch: ReminderDraft) => request<Reminder>("PUT", `/api/reminders/${enc(id)}`, patch),

@@ -51,6 +51,34 @@ contextBridge.exposeInMainWorld("nularche", {
   voiceSay: (text: string) => invoke("voice-say", text),
   voiceStop: () => invoke("voice-stop"),
   transcribeVoice: (data: string, mime: string, language: string) => invoke("voice-transcribe", data, mime, language),
+  meetingSegment: (id: string, path: string, start: number) => invoke("meeting-segment", id, path, start),
+  meetingEnhance: (id: string, template: string | null, language: string, thread?: string) => invoke("meeting-enhance", id, template, language, thread),
+  meetingAudioRef: (path: string) => invoke("meeting-audio-ref", path),
+  meetingRange: (id: string, path: string, ref: unknown, from: number, to: number) => invoke("meeting-range", id, path, ref, from, to),
+  meetingReleaseRef: (name: string) => invoke("meeting-release-ref", name),
+  meetingBrief: (input: unknown) => invoke("meeting-brief", input),
+  dictate: (data: string, mime: string, clean: boolean) => invoke("dictate", data, mime, clean),
+  grapheusConfigure: (cfg: unknown) => invoke("grapheus-configure", cfg),
+  grapheusHistory: () => invoke("grapheus-history"),
+  grapheusClearHistory: () => invoke("grapheus-clear-history"),
+  grapheusPermission: () => invoke("grapheus-permission"),
+  openAudioCapturePrivacy: () => invoke("open-audio-capture-privacy"),
+  grapheusAudio: (data: string, mime: string) => invoke("grapheus-audio", data, mime),
+  grapheusCancel: () => invoke("grapheus-cancel"),
+  grapheusSuspend: (on: boolean) => invoke("grapheus-suspend", on),
+  openAutomation: () => invoke("open-automation"),
+  onGrapheusToggle: (cb: () => void) => {
+    const listener = () => cb();
+    ipcRenderer.on("nularche:grapheus-toggle", listener);
+    return () => ipcRenderer.removeListener("nularche:grapheus-toggle", listener);
+  },
+  openAccessibility: () => invoke("open-accessibility"),
+  notify: (tag: string, title: string, body: string) => invoke("notify", tag, title, body),
+  onNotifyClick: (cb: (tag: string) => void) => {
+    const listener = (_e: IpcRendererEvent, tag: unknown) => typeof tag === "string" && cb(tag);
+    ipcRenderer.on("nularche:notify-click", listener);
+    return () => ipcRenderer.removeListener("nularche:notify-click", listener);
+  },
   onVoiceEvent: (cb: (ev: unknown) => void) => {
     const listener = (_e: IpcRendererEvent, ev: unknown) => cb(ev);
     ipcRenderer.on("nularche:voice-event", listener);

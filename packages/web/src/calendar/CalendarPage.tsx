@@ -3,9 +3,10 @@
 // tüm ayrıntılarıyla (konum, toplantı bağlantısı, katılımcılar, hatırlatma, notlar) açılır; düzenleme doğrudan takvime
 // yazılır. Veritabanı satırına tıklamak satırı açar.
 
+import { meetingForEvent } from "../colloquium/meetings.ts";
 import { cleanVigils, upcomingRuns, type Vigil } from "../../../core/src/vigil-schedule.ts";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { api, type NodeMeta } from "../api.ts";
+import { api, errorMessage, type NodeMeta } from "../api.ts";
 import { calendarBridge, type ViewCalendar } from "../desktop.ts";
 import { locale, t } from "../i18n/index.ts";
 import { setPref, usePref } from "../prefs.ts";
@@ -166,7 +167,20 @@ export function CalendarPage({ nodes, onOpen, onChanged, onToast }: { nodes: Nod
       {showReminders && <RemindersPanel reminders={reminders} nodes={nodes} onOpen={onOpen} onToast={onToast} />}
       </div>
 
-      {detail && <EventDetail event={detail} onClose={() => setDetail(null)} onEdit={() => edit(detail)} onDelete={() => remove(detail)} />}
+      {detail && (
+        <EventDetail
+          event={detail}
+          onClose={() => setDetail(null)}
+          onEdit={() => edit(detail)}
+          onDelete={() => remove(detail)}
+          onMeeting={() =>
+            void meetingForEvent(detail.view!).then(
+              async (id) => (setDetail(null), await onChanged(), onOpen(id)),
+              (e) => onToast(errorMessage(e)),
+            )
+          }
+        />
+      )}
 
       {draft && (
         <EventDialog

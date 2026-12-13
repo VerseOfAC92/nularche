@@ -34,6 +34,8 @@ export const MENU: Group[] = [
     items: [
       c("note.new", "common.quickNote", "Mod+N"),
       c("reminder.new", "rem.new"),
+      c("meeting.new", "col.newMeeting"),
+      c("meeting.import", "col.importAudio"),
       c("note.unique", "ob.uniqueNote"),
       c("canvas.new", "ob.newCanvas"),
       {

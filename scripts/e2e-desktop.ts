@@ -32,6 +32,7 @@ if (shots) await mkdir(shots, { recursive: true });
 
 // Sahte Gemini sunucusu: model listesi + önce update_node çağrısı, sonra metin cevap.
 let geminiCalls = 0;
+const colloquiumCalls: string[] = [];
 const systems: string[] = [];
 const gemini = createServer(async (req, res) => {
   let raw = "";
@@ -52,8 +53,27 @@ const gemini = createServer(async (req, res) => {
     res.statusCode = 503;
     return res.end(JSON.stringify({ error: { message: "This model is currently experiencing high demand." } }));
   }
-  geminiCalls++;
   const body = JSON.parse(raw);
+  // Colloquium: bölüm dökümü ve notu toparlama (sayılmaz; yukarıdaki AI adımı yalnızca kendi çağrılarını sayar).
+  const lastText: string = body.contents?.[0]?.parts?.at(-1)?.text ?? "";
+  if (lastText.includes("Transcribe this dictation")) {
+    colloquiumCalls.push("dictate");
+    return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "Yarın saat onda arayacağım." }] }, finishReason: "STOP" }] }));
+  }
+  if (lastText.includes("meeting recording")) {
+    colloquiumCalls.push("segment");
+    return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "[0:01] Ayşe: Bütçeyi onaylıyoruz." }] }, finishReason: "STOP" }] }));
+  }
+  if (lastText.includes("meeting note")) {
+    colloquiumCalls.push("enhance");
+    const json = { summary: "### Özet\n\n- Bütçe onaylandı (0:01)", actions: [{ text: "Teklifi gönder", owner: "Ayşe" }], email: { subject: "Toplantı özeti", body: "Merhaba, teşekkürler." } };
+    return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: JSON.stringify(json) }] }, finishReason: "STOP" }] }));
+  }
+  if (lastText.includes("preparation brief")) {
+    colloquiumCalls.push("brief");
+    return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "### Hazırlık\n\n- Geçen sefer bütçe konuşuldu." }] }, finishReason: "STOP" }] }));
+  }
+  geminiCalls++;
   systems.push(body.systemInstruction?.parts?.[0]?.text ?? "");
   const text: string = body.contents[0].parts[0].text;
   if (body.contents.length === 1) {
@@ -331,8 +351,191 @@ try {
     if (!alerted) await page.waitForTimeout(300);
   }
   assert.ok(alerted, "zamanı geçen hatırlatıcı ana süreçte bildirilmedi");
+
+  // Colloquium: Prodromos'tan toplantı notu (katılımcılar → kişi sayfaları), gizlilik bilgilendirmesi, sahte mikrofonla
+  // kayıt, kayıt dışı işareti, bitirince son bölümün dökümü ve notun kendiliğinden toparlanması (önizleme → uygula),
+  // takip e-postası kartı; Epode "/" menüsü; Grapheus kısayolu ana süreçte kaydedilir.
+  const start = Date.now() + 8 * 60_000;
+  await page.evaluate((st) => {
+    const event = { id: "e2e-ev1", title: "Bütçe toplantısı", when: { allDay: false, start: st, end: st + 3_600_000 }, url: "https://meet.google.com/abc-defg-hij", attendees: [{ name: "Ben", email: "me@x.com", status: "accepted", self: true }, { name: "Ayşe Yılmaz", email: "ayse@x.com", status: "accepted" }] };
+    window.dispatchEvent(new CustomEvent("nularche:prodromos", { detail: { event } }));
+  }, start);
+  await page.getByTestId("pro-dialog").waitFor({ timeout: 5000 });
+  await page.getByTestId("pro-dialog").getByText("Ayşe Yılmaz").waitFor();
+  await page.getByTestId("pro-open").click();
+  await page.getByTestId("col-bar").waitFor({ timeout: 10_000 });
+  const meetingId = await page.evaluate(() => location.hash.replace(/^#/, ""));
+  const meeting = await page.evaluate(async (i) => (await (await fetch(`/api/nodes/${i}`)).json()) as { body: string; meeting: { transcript: string; attendees: { email: string }[] } }, meetingId);
+  assert.ok(meeting.body.includes("[[Ayşe Yılmaz]]"), "katılımcı satırı yazılmadı");
+  assert.deepEqual(meeting.meeting.attendees.map((a) => a.email), ["ayse@x.com"]);
+  const all = await page.evaluate(async () => ((await (await fetch("/api/nodes")).json()) as { nodes: { title: string; person?: object; meeting?: { folder?: boolean } }[] }).nodes);
+  assert.ok(all.some((n) => n.person && n.title === "Ayşe Yılmaz"), "kişi sayfası açılmadı");
+  assert.ok(all.some((n) => n.title === "Toplantılar"), "Toplantılar Arche'si yok");
+  // Bilgisayar sesi testte kapalı (ekran kaydı izni istenmesin).
+  await page.getByTestId("col-bar").locator("input[type=checkbox]").uncheck();
+  // Test Electron'unun sistem mikrofon izni yoktur (izin penceresi beklerdi): yapay ses kaynağı verilir.
+  await page.evaluate(() => {
+    (window as unknown as { nularcheTestMic: () => MediaStream }).nularcheTestMic = () => {
+      const ctx = new AudioContext();
+      const osc = ctx.createOscillator();
+      const out = ctx.createMediaStreamDestination();
+      osc.connect(out);
+      osc.start();
+      return out.stream;
+    };
+  });
+  await page.getByTestId("col-start").click();
+  await page.getByTestId("col-privacy-ok").click();
+  await page.getByTestId("col-pause").waitFor({ timeout: 10_000 }).catch(async (e) => {
+    console.error("Colloquium çubuğu:", await page.getByTestId("col-bar").innerText());
+    throw e;
+  });
+  await page.waitForTimeout(2200);
+  await page.getByTestId("col-offrecord").click();
+  await page.getByTestId("col-resume").click();
+  await page.waitForTimeout(800);
+  await shot("16d-colloquium");
+  await page.getByTestId("col-stop").click();
+  await page.getByTestId("col-segments").getByText(/1\/1/).waitFor({ timeout: 20_000 });
+  const transcript = await bodyOf(meeting.meeting.transcript);
+  assert.ok(transcript.includes("**[0:01] Ayşe:** Bütçeyi onaylıyoruz."), `döküm yazılmadı: ${transcript}`);
+  assert.ok(transcript.includes("Kayıt dışı ·") && /@\[audio\]\(\.\.\/\.\.\/Attachments\//.test(transcript), "kayıt dışı işareti ya da ses satırı yok");
+  // Kayıt bitince not kendiliğinden toparlanır: Eidolon önizlemesi, hatırlatıcı önerisi ve takip e-postası.
+  await page.getByTestId("nai-email").waitFor({ timeout: 20_000 });
+  assert.ok(colloquiumCalls.includes("segment") && colloquiumCalls.includes("enhance"), `Colloquium çağrıları: ${colloquiumCalls}`);
+  await page.getByTestId("nai-proposal").filter({ hasText: "Bütçe toplantısı" }).getByTestId("nai-apply").click();
+  await page.waitForFunction(async (i) => ((await (await fetch(`/api/nodes/${i}`)).json()).body as string).startsWith("> [!eidolon]"), meetingId, { timeout: 5000 });
+  await page.locator(".ProseMirror div[data-callout][data-type='eidolon']").waitFor({ timeout: 5000 });
+  await shot("16e-toparlanmis");
+  // Epode: "/" ile kayıtlı istekler listelenir.
+  await page.locator(".nai-input textarea").fill("/Karar");
+  await page.getByTestId("nai-slash").getByText("Kararlar ve sorumlular").waitFor({ timeout: 3000 });
+  await page.locator(".nai-input textarea").fill("");
+  await page.locator(".nai-panel .icon-btn").last().click();
+  // Döküm: bölümün ses kaydı dökümün içinde çalınabilir (bağlantı dökümün konumuna göre çözülür).
+  await page.getByTestId("col-transcript").click();
+  const audio = page.locator(".audio-block audio").first();
+  await audio.waitFor({ timeout: 10_000 });
+  await page.waitForFunction(() => (document.querySelector(".audio-block audio") as HTMLAudioElement | null)?.readyState! >= 1, null, { timeout: 10_000 }).catch(async (e) => {
+    console.error("Döküm ses kaydı yüklenmedi:", await audio.getAttribute("src"));
+    throw e;
+  });
+  await shot("16f-dokum-ses");
+  // Grapheus: kısayol ana süreçte kaydedilir ve bırakılır.
+  const gra = await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: true, shortcut: "Alt+Shift+F9", clean: true, paste: false, keepHistory: false }));
+  assert.equal(gra.ok, true);
+  // Dikte: ses ana sürece gider, metin panoya yazılır ve sonuç pencerede gösterilmek üzere döner (yapıştırma kapalı).
+  await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: true, shortcut: "Alt+Shift+F9", clean: true, paste: false, keepHistory: true }));
+  const dictated = await page.evaluate(async () => {
+    const ac = new AudioContext();
+    const dest = ac.createMediaStreamDestination();
+    const osc = ac.createOscillator();
+    osc.connect(dest);
+    osc.start();
+    const mr = new MediaRecorder(dest.stream, { mimeType: "audio/webm;codecs=opus" });
+    const chunks: Blob[] = [];
+    mr.ondataavailable = (e) => chunks.push(e.data);
+    mr.start();
+    await new Promise((r) => setTimeout(r, 900));
+    await new Promise<void>((r) => ((mr.onstop = () => r()), mr.stop()));
+    const blob = new Blob(chunks, { type: "audio/webm" });
+    const b64 = await new Promise<string>((r) => {
+      const fr = new FileReader();
+      fr.onload = () => r(String(fr.result).split(",")[1]);
+      fr.readAsDataURL(blob);
+    });
+    const n = (window as unknown as { nularche: { grapheusAudio(d: string, m: string): Promise<{ outcome: string; message?: string }>; grapheusHistory(): Promise<{ text: string }[]> } }).nularche;
+    const res = await n.grapheusAudio(b64, "audio/webm");
+    return { res, history: (await n.grapheusHistory()).map((h) => h.text) };
+  });
+  assert.equal(dictated.res.outcome, "copied", JSON.stringify(dictated));
+  assert.match(dictated.res.message ?? "", /Panoya kopyalandı/);
+  assert.equal(dictated.history[0], "Yarın saat onda arayacağım.");
+  assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), "Yarın saat onda arayacağım.");
+  // Yapıştırma açık ama macOS Erişilebilirlik izni yoksa: metin panoda kalır, neden ve ayar düğmesi döner.
+  if (process.platform === "darwin" && !(await app.evaluate(({ systemPreferences }) => systemPreferences.isTrustedAccessibilityClient(false)))) {
+    await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: true, shortcut: "Alt+Shift+F9", clean: true, paste: true, keepHistory: false }));
+    const noAccess = await page.evaluate(async () => {
+      const ac = new AudioContext();
+      const dest = ac.createMediaStreamDestination();
+      const osc = ac.createOscillator();
+      osc.connect(dest);
+      osc.start();
+      const mr = new MediaRecorder(dest.stream, { mimeType: "audio/webm;codecs=opus" });
+      const chunks: Blob[] = [];
+      mr.ondataavailable = (e) => chunks.push(e.data);
+      mr.start();
+      await new Promise((r) => setTimeout(r, 700));
+      await new Promise<void>((r) => ((mr.onstop = () => r()), mr.stop()));
+      const b64 = await new Promise<string>((r) => {
+        const fr = new FileReader();
+        fr.onload = () => r(String(fr.result).split(",")[1]);
+        fr.readAsDataURL(new Blob(chunks, { type: "audio/webm" }));
+      });
+      return (window as unknown as { nularche: { grapheusAudio(d: string, m: string): Promise<{ outcome: string; message?: string; action?: string }> } }).nularche.grapheusAudio(b64, "audio/webm");
+    });
+    assert.equal(noAccess.outcome, "copied", JSON.stringify(noAccess));
+    assert.equal(noAccess.action, "accessibility");
+    assert.match(noAccess.message ?? "", /Erişilebilirlik izni/);
+  }
+  // Ayarlar: kısayol alanı kayıt sırasında genel kısayolu bırakır, yeni birleşimi kaydeder.
+  await page.locator(".sidebar-foot .side-btn").last().click();
+  await page.getByRole("tab", { name: "Toplantılar" }).click();
+  const registered = (k: string) => app.evaluate(({ globalShortcut }, key) => globalShortcut.isRegistered(key), k);
+  const recordShortcut = async (combo: string, shown: string) => {
+    await page.getByTestId("gra-shortcut").click();
+    await page.getByTestId("gra-shortcut").getByText("Tuşlara basın…").waitFor({ timeout: 3000 });
+    await page.keyboard.press(combo);
+    await page.getByTestId("gra-shortcut").getByText(shown).waitFor({ timeout: 3000 });
+  };
+  // Kapalıyken kısayol yalnızca kaydedilir; açınca o kısayol alınır.
+  await recordShortcut("Alt+Shift+F9", "F9");
+  await page.getByTestId("gra-enabled").check();
+  for (let i = 0; i < 30 && !(await registered("Alt+Shift+F9")); i++) await page.waitForTimeout(100);
+  assert.equal(await registered("Alt+Shift+F9"), true, "Grapheus açılınca kısayol alınmadı");
+  // Yeni kısayol kaydedilirken eski kısayol bırakılır (basılan tuşlar dikteyi başlatmaz), sonra yenisi alınır.
+  await page.getByTestId("gra-shortcut").click();
+  await page.getByTestId("gra-shortcut").getByText("Tuşlara basın…").waitFor({ timeout: 3000 });
+  assert.equal(await registered("Alt+Shift+F9"), false, "kayıt sırasında eski kısayol bırakılmadı");
+  await page.keyboard.press("KeyA");
+  await page.getByTestId("gra-shortcut").getByText("⌘, ⌃, ⌥ ya da ⇧ ile birlikte bir tuşa basın…").waitFor({ timeout: 3000 });
+  await page.keyboard.press("Alt+Shift+F8");
+  await page.getByTestId("gra-shortcut").getByText("F8").waitFor({ timeout: 3000 });
+  for (let i = 0; i < 30 && !(await registered("Alt+Shift+F8")); i++) await page.waitForTimeout(100);
+  assert.equal(await registered("Alt+Shift+F8"), true, "yeni kısayol kaydedilmedi");
+  assert.equal(await registered("Alt+Shift+F9"), false, "eski kısayol bırakılmadı");
+  await page.getByTestId("gra-enabled").uncheck();
+  for (let i = 0; i < 30 && (await registered("Alt+Shift+F8")); i++) await page.waitForTimeout(100);
+  assert.equal(await registered("Alt+Shift+F8"), false, "Grapheus kapatılınca kısayol bırakılmadı");
+  await page.keyboard.press("Escape");
+  await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: false, shortcut: "Alt+Shift+F9" }));
   await page.evaluate((h) => (location.hash = h), backTo);
   await page.locator(".editor .ProseMirror").first().waitFor({ timeout: 10_000 });
+
+  // PDF olarak kaydet: yalnızca not basılır (pencere çubuğu sayfalara basılıp satırları örtmez), sayfa numarası vardır.
+  {
+    const items = Array.from({ length: 45 }, (_v, i) => `${i + 1}. Madde ${String(i + 1).padStart(2, "0")}: ${"uzun bir açıklama cümlesi ".repeat(4)}\n   - alt madde ${i + 1}`).join("\n");
+    const pdfNote = await page.evaluate(async (body) => (await (await fetch("/api/nodes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "PDF denemesi", parentNodeId: null, body }) })).json()).id as string, items);
+    await page.evaluate((h) => (location.hash = h), pdfNote);
+    await page.locator(".editor .ProseMirror").first().getByText("Madde 45:", { exact: false }).first().waitFor({ timeout: 10_000 });
+    const pdfPath = path.join(home, "PDF denemesi.pdf");
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showSaveDialog = (async () => ({ canceled: false, filePath: file })) as typeof dialog.showSaveDialog;
+    }, pdfPath);
+    const saved = await page.evaluate(() => (window as unknown as { nularche: { printPdf(t: string): Promise<string | null> } }).nularche.printPdf("PDF denemesi"));
+    assert.equal(saved, pdfPath);
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const pdf = await getDocument({ data: new Uint8Array(await readFile(pdfPath)), verbosity: 0 }).promise;
+    assert.ok(pdf.numPages >= 2, `PDF tek sayfa: ${pdf.numPages}`);
+    const pages: string[][] = [];
+    for (let i = 1; i <= pdf.numPages; i++) pages.push((await (await pdf.getPage(i)).getTextContent()).items.map((it) => ("str" in it ? it.str.trim() : "")).filter(Boolean));
+    for (const [i, words] of pages.entries()) {
+      assert.ok(!words.includes("Nularche"), `pencere çubuğu ${i + 1}. sayfaya basıldı`);
+      assert.ok(words.includes(`${i + 1} / ${pdf.numPages}`) || words.join(" ").includes(`${i + 1} / ${pdf.numPages}`), `${i + 1}. sayfada sayfa numarası yok`);
+    }
+    const all = pages.flat().join(" ");
+    for (let i = 1; i <= 45; i++) assert.ok(all.includes(`Madde ${String(i).padStart(2, "0")}`), `PDF'te Madde ${i} yok`);
+  }
 
   // Dil: Ayarlar → English; arayüz, kayıtlı ayar ve yapay zekâ cevap dili İngilizceye geçer.
   await page.locator(".sidebar-foot .side-btn").last().click();

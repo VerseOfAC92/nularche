@@ -127,7 +127,7 @@ interface GoogleEvent {
   source?: { url?: string; title?: string };
   conferenceData?: { entryPoints?: { entryPointType?: string; uri?: string }[] };
   organizer?: { email?: string; displayName?: string; self?: boolean };
-  attendees?: { email?: string; displayName?: string; responseStatus?: string; organizer?: boolean; resource?: boolean }[];
+  attendees?: { email?: string; displayName?: string; responseStatus?: string; organizer?: boolean; resource?: boolean; self?: boolean }[];
   reminders?: { useDefault?: boolean; overrides?: { method?: string; minutes?: number }[] };
 }
 
@@ -162,7 +162,7 @@ export function fromGoogleEvent(g: GoogleEvent): CalendarEvent | null {
     .filter((a) => !a.resource)
     .flatMap((a) => {
       const p = person(a.displayName, a.email);
-      return p ? [{ ...p, status: GOOGLE_STATUS[a.responseStatus ?? ""] ?? "needs-action", ...(a.organizer ? { organizer: true } : {}) }] : [];
+      return p ? [{ ...p, status: GOOGLE_STATUS[a.responseStatus ?? ""] ?? "needs-action", ...(a.organizer ? { organizer: true } : {}), ...(a.self ? { self: true } : {}) }] : [];
     });
   const organizer = person(g.organizer?.displayName, g.organizer?.email);
   const alarms = g.reminders?.useDefault ? [] : (g.reminders?.overrides ?? []).map((r) => r.minutes).filter((m): m is number => typeof m === "number");
@@ -181,6 +181,7 @@ export function fromGoogleEvent(g: GoogleEvent): CalendarEvent | null {
     updatedAt: Number.isFinite(updated) ? updated : undefined,
     rowId: g.extendedProperties?.private?.[ROW_PROP],
     recurring: !!(g.recurrence?.length || g.recurringEventId),
+    ...(g.recurringEventId ? { series: g.recurringEventId } : g.recurrence?.length ? { series: g.id } : {}),
   };
 }
 
@@ -546,6 +547,7 @@ export function parseIcsEvent(text: string, id: string, etag?: string): Calendar
     updatedAt: modified && !modified.allDay ? modified.ms : undefined,
     rowId: ev[ROW_ICS]?.value || undefined,
     recurring: recurring || events > 1,
+    ...((recurring || events > 1) && ev.UID?.value.trim() ? { series: ev.UID.value.trim() } : {}),
     raw: text,
   };
 }

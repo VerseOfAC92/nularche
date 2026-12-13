@@ -73,6 +73,7 @@
     "feat.t.research": "Araştır",
     "feat.t.remember": "Hatırla",
     "feat.t.ask": "Sor",
+    "feat.t.meet": "Toplantı",
     "feat.t.protect": "Koru",
     "priv.kicker": "Verileriniz",
     "priv.title": "Notlarınızın tam olarak nereye gittiğini görün",
@@ -875,6 +876,16 @@ Lieu de mémoire ::: A place where memory crystallises
         ["Hypomnema remembers only what you approve; Prooimion offers a short summary of your day.", "Hypomnema yalnızca onayladığınızı hatırlar; Prooimion gününüzün kısa bir özetini sunar."],
       ],
     },
+    meet: {
+      img: "/assets/colloquium.png",
+      alt: ["A meeting note while recording: the Colloquium bar, Eidolon's enhanced note with summary, decisions and action items, and your own notes", "Kayıt sürerken bir toplantı notu: Colloquium çubuğu, Eidolon'un özet, kararlar ve yapılacaklarla toparladığı not ve sizin notlarınız"],
+      title: ["Meetings and follow-up", "Toplantılar ve takip"],
+      items: [
+        ["Colloquium: record a meeting with the other side of the call, watch the transcript fill in, and get a structured note with action items, reminders and a follow-up email.", "Colloquium: toplantıyı karşı tarafın sesiyle kaydedin, döküm siz konuşurken dolsun; yapılacaklar, hatırlatıcılar ve takip e-postasıyla düzenli bir not çıksın."],
+        ["Prodromos prepares you before a meeting from what was said last time; Prosopon keeps a page for each person you meet.", "Prodromos sizi geçen seferki konuşmalardan toplantıya hazırlar; Prosopon görüştüğünüz her kişi için bir sayfa tutar."],
+        ["Grapheus: press a shortcut and dictate into any app. Epodes save the AI requests you use most.", "Grapheus: bir kısayola basıp her uygulamaya sesle yazın. Epode'lar en çok kullandığınız yapay zekâ isteklerini saklar."],
+      ],
+    },
     protect: {
       img: "/assets/security.png",
       alt: ["Settings → Security: auto-lock, encrypted Arches and snapshots", "Ayarlar → Güvenlik: otomatik kilit, şifreli Arche'ler ve anlık görüntüler"],
@@ -982,6 +993,14 @@ Lieu de mémoire ::: A place where memory crystallises
     ["Eidolon", "Nularche AI's hologram face; talk by text or voice.", "Nularche AI'nın hologram yüzü; yazarak ya da sesle konuşun."],
     ["Hypomnema", "Nularche AI's memory, only what you approve.", "Nularche AI'nın hafızası; yalnızca onayladıklarınız."],
     ["Prooimion", "Today's summary, once a day.", "Günün özeti, günde bir kez."],
+    ["Scholion", "A YouTube video beside your notes.", "Notlarınızın yanında bir YouTube videosu."],
+    ["Mnemon", "Reminders, synced with Apple Reminders on the Mac.", "Hatırlatıcılar; Mac'te Apple Anımsatıcılar ile eşitlenir."],
+    ["Colloquium", "Meeting notes: recording, transcript and an enhanced note.", "Toplantı notları: kayıt, döküm ve toparlanmış not."],
+    ["Prodromos", "Meeting prep from previous meetings.", "Önceki toplantılardan toplantı hazırlığı."],
+    ["Prosopon", "A page for each person you meet.", "Görüştüğünüz her kişi için bir sayfa."],
+    ["Epode", "A saved AI request, called with \"/\".", "\"/\" ile çağrılan kayıtlı yapay zekâ isteği."],
+    ["Onomasticon", "Your vocabulary for transcripts.", "Dökümler için kendi sözlüğünüz."],
+    ["Grapheus", "Voice typing in any app.", "Her uygulamada sesle yazma."],
   ];
   function renderGlossary() {
     const box = $("[data-glossary]");

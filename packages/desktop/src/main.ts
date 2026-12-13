@@ -5,7 +5,7 @@
 // seçtiği resmi araçta (Claude, ChatGPT, Gemini) "nularche" MCP sunucusuyla yapılır.
 
 import { randomBytes } from "node:crypto";
-import { app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, powerMonitor, safeStorage, session, shell, type BrowserWindowConstructorOptions, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, safeStorage, session, shell, type BrowserWindowConstructorOptions, type MenuItemConstructorOptions } from "electron";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -18,6 +18,7 @@ import type { McpEntry } from "../../core/src/ai-clients.ts";
 import { registerAiIpc, type AiSettings } from "./ai.ts";
 import { registerCalendarIpc } from "./calendar.ts";
 import { registerReminders, type AppleSettings } from "./reminders.ts";
+import { registerGrapheus } from "./grapheus.ts";
 import { registerDriveIpc } from "./drive.ts";
 import { attachContextMenu } from "./context-menu.ts";
 import { registerBackupIpc, type OriginBackup } from "./backup.ts";
@@ -65,6 +66,9 @@ app.setName("Nularche");
 // README görselleri (scripts/screenshots.ts): yalnızca uçtan uca modda, istenen piksel yoğunluğuyla çizilir.
 if (process.env.NULARCHE_E2E && process.env.NULARCHE_SCALE) app.commandLine.appendSwitch("force-device-scale-factor", process.env.NULARCHE_SCALE);
 app.setPath("userData", dirs.data);
+// Colloquium: macOS'ta bilgisayarın sesi (sistem sesi) ekran paylaşımı yoluyla Core Audio dokunuşuyla alınır
+// (macOS 14.2+; kullanıcı "Ekran ve Sistem Sesi Kaydı" iznini verir). Windows'ta yerleşiktir; Linux'ta yalnızca mikrofon.
+if (process.platform === "darwin") app.commandLine.appendSwitch("enable-features", "MacCatapLoopbackAudioForScreenShare,MacLoopbackAudioForScreenShare");
 
 interface Settings extends AiSettings {
   originDir?: string;
@@ -332,7 +336,21 @@ async function openOrigin(originDir: string): Promise<void> {
   });
   session.defaultSession.setPermissionCheckHandler((_wc, permission, requestingOrigin) => {
     const fromApp = requestingOrigin === base || requestingOrigin === new URL(base).origin;
-    return fromApp && (permission === "media" || permission === "clipboard-sanitized-write" || permission === "clipboard-read" || permission === "fullscreen");
+    return fromApp && (permission === "media" || permission === "display-capture" || permission === "clipboard-sanitized-write" || permission === "clipboard-read" || permission === "fullscreen");
+  });
+  // Colloquium: toplantı kaydında bilgisayarın sesi ("loopback"); arayüz görüntü izini hemen kapatır. Yalnızca
+  // uygulamanın kendi sayfası isteyebilir. macOS'ta görüntü kaynağı uygulamanın kendi penceresidir: böylece ekran
+  // kaydı izni gerekmez, macOS yalnızca "Sistem Sesi Kaydı" iznini (NSAudioCaptureUsageDescription) sorar.
+  session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
+    if (!own(request.frame?.url) || !request.audioRequested) return callback({});
+    if (process.platform === "darwin" && request.frame) return callback({ video: request.frame, audio: "loopback" });
+    try {
+      const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
+      if (!sources[0]) return callback({});
+      callback(process.platform === "linux" ? { video: sources[0] } : { video: sources[0], audio: "loopback" });
+    } catch {
+      callback({});
+    }
   });
   origin = await loadOrigin(server.store.root);
   await aiHooks?.resetBaseline();
@@ -516,6 +534,7 @@ function createWindow(): void {
   win.on("closed", () => {
     win = null;
     rendererReady = false;
+    grapheusHooks?.closePill();
   });
   // Yeniden yüklemede arayüz tekrar `renderer-ready` bildirene kadar gezinmeler kuyruğa alınır.
   win.webContents.on("did-start-navigation", (_e, _url, _inPlace, isMainFrame) => {
@@ -791,6 +810,7 @@ let aiHooks: ReturnType<typeof registerAiIpc> | null = null;
 let calendarHooks: ReturnType<typeof registerCalendarIpc> | null = null;
 let driveHooks: ReturnType<typeof registerDriveIpc> | null = null;
 let remindersHooks: ReturnType<typeof registerReminders> | null = null;
+let grapheusHooks: ReturnType<typeof registerGrapheus> | null = null;
 
 function registerIpc(): void {
   aiHooks = registerAiIpc({
@@ -807,6 +827,29 @@ function registerIpc(): void {
   });
   calendarHooks = registerCalendarIpc({ window: () => win, originRoot: () => server?.store.root ?? null, configDir: () => dirs.config });
   driveHooks = registerDriveIpc({ window: () => win, originRoot: () => server?.store.root ?? null, configDir: () => dirs.config });
+  // Colloquium/Prodromos bildirimleri: tıklanınca pencere öne gelir ve arayüz etiketle ne yapılacağını bilir.
+  ipcMain.handle("nularche:notify", (_e, tag: unknown, title: unknown, body: unknown) => {
+    if (!Notification.isSupported() || typeof tag !== "string" || typeof title !== "string") return;
+    const n = new Notification({ title: title.slice(0, 200), body: typeof body === "string" ? body.slice(0, 400) : "" });
+    n.on("click", () => {
+      if (!win || win.isDestroyed()) return;
+      if (win.isMinimized()) win.restore();
+      win.show();
+      win.focus();
+      win.webContents.send("nularche:notify-click", tag);
+    });
+    n.show();
+  });
+  ipcMain.handle("nularche:open-audio-capture-privacy", () => {
+    if (process.platform === "darwin") void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
+  });
+  grapheusHooks = registerGrapheus({
+    url: () => server?.url ?? null,
+    preload: resourcePath("preload.cjs"),
+    args: () => [`--nlc-lang=${desktopLang()}`, `--nlc-theme=${settings.theme ?? "system"}`],
+    dataDir: () => dirs.data,
+    dictate: (data, mime, clean) => aiHooks!.dictate(data, mime, clean),
+  });
   remindersHooks = registerReminders({
     window: () => win,
     originRoot: () => server?.store.root ?? null,
@@ -883,7 +926,15 @@ function registerIpc(): void {
     const name = typeof suggestedName === "string" && suggestedName ? suggestedName.replace(/[\\/:*?"<>|]/g, "-") : "Node";
     const res = await dialog.showSaveDialog({ defaultPath: `${name}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (res.canceled || !res.filePath) return null;
-    const data = await e.sender.printToPDF({ printBackground: false, pageSize: "A4" });
+    // A4, okunur kenar boşlukları (inç) ve altta "sayfa / toplam" numarası; notun dışındaki arayüz yazdırma stilinde gizlidir.
+    const data = await e.sender.printToPDF({
+      printBackground: false,
+      pageSize: "A4",
+      margins: { top: 0.6, bottom: 0.7, left: 0.7, right: 0.7 },
+      displayHeaderFooter: true,
+      headerTemplate: "<span></span>",
+      footerTemplate: '<div style="width:100%;font-size:8px;color:#888;text-align:center;font-family:-apple-system,sans-serif"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+    });
     await writeFile(res.filePath, data);
     return res.filePath;
   });
@@ -1039,6 +1090,10 @@ if (!app.requestSingleInstanceLock()) {
   });
   // Çıkarken bekleyen Drive değişiklikleri gönderilir (en fazla birkaç saniye), sonra sunucu kapanır.
   let quitting = false;
+  app.on("will-quit", () => {
+    grapheusHooks?.dispose();
+    globalShortcut.unregisterAll();
+  });
   app.on("before-quit", (e) => {
     if (quitting || !driveHooks) return void server?.close();
     quitting = true;

@@ -118,6 +118,8 @@ export interface AiRequest {
   /** İsteğe eklenen YouTube videosu (Gemini videoyu izler); her zaman youtube.com/watch?v=… biçiminde. */
   video?: string;
   voice?: boolean;
+  /** Colloquium: toplantı sonrası takip e-postası taslağı (gönderilmez; kullanıcı kopyalar ya da e-posta uygulamasında açar). */
+  email?: { to: string[]; subject: string; body: string };
 }
 
 /** Bu süreden uzun "işleniyor" durumunda kalan istek sahipsiz sayılır (uygulama kapanmış ya da bağlantı kopmuş). */
@@ -297,6 +299,17 @@ export class AiActivity {
     req.proposals = [...(req.proposals ?? []), proposal];
     await this.save(req);
     return proposal;
+  }
+
+  /** Takip e-postası taslağını isteğe ekler. */
+  async attachEmail(requestId: string, email: { to: string[]; subject: string; body: string }): Promise<AiRequest> {
+    const req = await this.getRequest(requestId);
+    req.email = {
+      to: email.to.filter((x) => typeof x === "string" && /^[^\s@]+@[^\s@]+$/.test(x)).slice(0, 100),
+      subject: email.subject.slice(0, 300),
+      body: email.body.slice(0, 20_000),
+    };
+    return this.save(req);
   }
 
   /** Hatırlatıcı önerisi (yalnızca önizleme modundaki isteklere): kullanıcı uygularsa Mnemon'a eklenir. */
