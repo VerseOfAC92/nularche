@@ -157,19 +157,15 @@ export function transcriptText(body: string): string {
     .trim();
 }
 
-/** Dökümdeki ses kayıtlarının yolları (sırayla). */
+/**
+ * Dökümdeki ses satırlarının bağlantıları (sırayla), dosyada yazıldığı gibi: notun konumuna göre göreli ve URL-kodlu.
+ * Vault yoluna çevirmek dökümü okuyan tarafın işidir (core/src/links.ts `resolveLink`).
+ */
 export function transcriptAudio(body: string): string[] {
   return body
     .split("\n")
     .map((l) => AUDIO_LINE.exec(l.trim())?.[1])
-    .filter((p): p is string => !!p)
-    .map((p) => {
-      try {
-        return decodeURI(p);
-      } catch {
-        return p;
-      }
-    });
+    .filter((p): p is string => !!p);
 }
 
 /** Hâlâ yazıya dökülmemiş bölümlerin ses yolları: ses satırından sonra bir sonraki bölüme kadar konuşma yok. */
@@ -252,7 +248,8 @@ export type NoteLanguage = keyof typeof LANGUAGE_NAME;
 export function segmentPrompt(o: { people: string[]; terms: Term[]; previous?: string }): string {
   return [
     "This is one part of a meeting recording (microphone and computer audio mixed). Transcribe it verbatim in the language actually spoken; do not translate or summarise.",
-    'Write one line per speaker turn in this exact form: "[m:ss] Speaker: text", where m:ss is the time from the start of THIS audio part.',
+    'Write one line per speaker turn in this exact form: "[m:ss] Speaker: text", where m:ss is the time from the start of THIS audio part when that line begins.',
+    "Start a new line whenever the speaker changes, and also when one person talks for longer than about 20 seconds, so every line carries an accurate time.",
     "Name a speaker only when the audio makes it clear (they introduce themselves or are addressed by name); otherwise use Speaker 1, Speaker 2 and keep the numbering consistent with the previous part.",
     o.people.length ? `People invited to the meeting: ${o.people.join(", ")}.` : "",
     termsPrompt(o.terms),
@@ -268,7 +265,8 @@ export function segmentPrompt(o: { people: string[]; terms: Term[]; previous?: s
 export function rangePrompt(o: { fromSec: number; toSec: number; terms: Term[]; people: string[] }): string {
   return [
     `Transcribe ONLY the part of this audio from ${clock(o.fromSec)} to ${clock(o.toSec)}, verbatim, in the language actually spoken.`,
-    'Write one line per speaker turn: "[m:ss] Speaker: text", where m:ss is the time from the START OF THE WHOLE FILE.',
+    'Write one line per speaker turn: "[m:ss] Speaker: text", where m:ss is the time from the START OF THE WHOLE FILE when that line begins.',
+    "Start a new line whenever the speaker changes, and also when one person talks for longer than about 20 seconds, so every line carries an accurate time.",
     "Name a speaker only when the audio makes it clear; otherwise use Speaker 1, Speaker 2 consistently.",
     o.people.length ? `People who may speak: ${o.people.join(", ")}.` : "",
     termsPrompt(o.terms),

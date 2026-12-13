@@ -5,7 +5,7 @@
 // seçtiği resmi araçta (Claude, ChatGPT, Gemini) "nularche" MCP sunucusuyla yapılır.
 
 import { randomBytes } from "node:crypto";
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, safeStorage, session, shell, type BrowserWindowConstructorOptions, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, safeStorage, session, shell, systemPreferences, type BrowserWindowConstructorOptions, type MenuItemConstructorOptions } from "electron";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -838,6 +838,7 @@ function registerIpc(): void {
     });
     n.show();
   });
+  ipcMain.handle("nularche:screen-access", () => (process.platform === "darwin" ? systemPreferences.getMediaAccessStatus("screen") : "granted"));
   ipcMain.handle("nularche:open-audio-capture-privacy", () => {
     if (process.platform === "darwin") void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
   });

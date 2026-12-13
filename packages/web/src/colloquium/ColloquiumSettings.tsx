@@ -2,7 +2,7 @@
 // toparlama, not dili, ses kayıtlarının saklama süresi), Prosopon (kişi sayfaları), yinelenen toplantı klasörleri,
 // Prodromos bildirimleri ve Onomasticon (dökümde doğru yazılacak adlar).
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import type { NodeMeta } from "../api.ts";
 import { desktop } from "../desktop.ts";
 import { t } from "../i18n/index.ts";
@@ -106,6 +106,7 @@ export function ColloquiumSettings({ nodes, segmented, Card }: { nodes: NodeMeta
   const [series, setSeries] = usePref<boolean>("colloquiumSeries", true);
   const [template, setTemplate] = usePref<string>("colloquiumTemplate", "general");
   const [system, setSystem] = usePref<boolean>("colloquiumSystemAudio", true);
+  const screenAccess = useScreenAccess();
   const [autoEnhance, setAutoEnhance] = usePref<boolean>("colloquiumAutoEnhance", true);
   const [noteLang, setNoteLang] = usePref<"ui" | "tr" | "en">("colloquiumLanguage", "ui");
   const [retention, setRetention] = usePref<number>("colloquiumRetention", 0);
@@ -135,6 +136,14 @@ export function ColloquiumSettings({ nodes, segmented, Card }: { nodes: NodeMeta
           <input type="checkbox" checked={system} onChange={(e) => setSystem(e.target.checked)} /> {t("col.withSystem")}
         </label>
         <p className="muted small">{desktop ? (desktop.platform === "linux" ? t("col.systemLinux") : t("col.systemHintDesktop")) : t("col.systemHintWeb")}</p>
+        {system && screenAccess && screenAccess !== "granted" && (
+          <p className="small" data-testid="col-settings-permission">
+            {t("col.systemPermissionSettings")}{" "}
+            <button className="link-btn" onClick={() => void desktop?.openAudioCapturePrivacy?.()}>
+              {t("col.openPrivacy")}
+            </button>
+          </p>
+        )}
         <label className="check">
           <input type="checkbox" checked={autoEnhance} onChange={(e) => setAutoEnhance(e.target.checked)} /> {t("col.autoEnhance")}
         </label>
@@ -209,4 +218,17 @@ export function ColloquiumSettings({ nodes, segmented, Card }: { nodes: NodeMeta
       </Card>
     </>
   );
+}
+
+/** macOS'ta ekran ve sistem sesi kaydı izni; pencereye dönülünce yeniden okunur (izin Sistem Ayarları'nda verilir). */
+function useScreenAccess(): string | null {
+  const [status, setStatus] = useState<string | null>(null);
+  useEffect(() => {
+    if (desktop?.platform !== "darwin" || !desktop.screenAccess) return;
+    const read = () => void desktop?.screenAccess?.().then(setStatus, () => setStatus(null));
+    read();
+    window.addEventListener("focus", read);
+    return () => window.removeEventListener("focus", read);
+  }, []);
+  return status;
 }

@@ -63,6 +63,7 @@ contextBridge.exposeInMainWorld("nularche", {
   grapheusClearHistory: () => invoke("grapheus-clear-history"),
   grapheusPermission: () => invoke("grapheus-permission"),
   openAudioCapturePrivacy: () => invoke("open-audio-capture-privacy"),
+  screenAccess: () => invoke("screen-access"),
   grapheusAudio: (data: string, mime: string) => invoke("grapheus-audio", data, mime),
   grapheusCancel: () => invoke("grapheus-cancel"),
   onGrapheusToggle: (cb: () => void) => {

@@ -209,6 +209,8 @@ export interface DesktopBridge {
   grapheusPermission?(): Promise<{ accessibility: boolean | null }>;
   /** Colloquium (masaüstü): bilgisayar sesinin (sistem sesi) kaydına izin verilmesi için Sistem Ayarları'nı açar. */
   openAudioCapturePrivacy?(): Promise<void>;
+  /** macOS ekran ve sistem sesi kaydı izni (diğer sistemlerde "granted"). */
+  screenAccess?(): Promise<"not-determined" | "granted" | "denied" | "restricted" | "unknown">;
   /** Grapheus kayıt penceresi: sesi ana sürece verir (metin panoya yazılıp yapıştırılır). */
   grapheusAudio?(data: string, mime: string): Promise<{ ok: boolean; text?: string; error?: string; needsAuto?: boolean }>;
   grapheusCancel?(): Promise<void>;

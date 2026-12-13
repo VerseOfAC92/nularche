@@ -386,6 +386,9 @@ try {
     console.error("Colloquium çubuğu:", await page.getByTestId("col-bar").innerText());
     throw e;
   });
+  // macOS: ekran ve sistem sesi kaydı izni yoksa kullanıcıya doğru ayar gösterilir (yalnızca "alınamadı" denmez).
+  const screenAccess = await page.evaluate(() => (window as unknown as { nularche: { screenAccess(): Promise<string> } }).nularche.screenAccess());
+  if (process.platform === "darwin" && screenAccess !== "granted") await page.getByTestId("col-system-permission").waitFor({ timeout: 5000 });
   await page.waitForTimeout(2200);
   await page.getByTestId("col-offrecord").click();
   await page.getByTestId("col-resume").click();
@@ -395,7 +398,7 @@ try {
   await page.getByTestId("col-segments").getByText(/1\/1/).waitFor({ timeout: 20_000 });
   const transcript = await bodyOf(meeting.meeting.transcript);
   assert.ok(transcript.includes("**[0:01] Ayşe:** Bütçeyi onaylıyoruz."), `döküm yazılmadı: ${transcript}`);
-  assert.ok(transcript.includes("Kayıt dışı ·") && transcript.includes("@[audio](Attachments/"), "kayıt dışı işareti ya da ses satırı yok");
+  assert.ok(transcript.includes("Kayıt dışı ·") && /@\[audio\]\(\.\.\/\.\.\/Attachments\//.test(transcript), "kayıt dışı işareti ya da ses satırı yok");
   // Kayıt bitince not kendiliğinden toparlanır: Eidolon önizlemesi, hatırlatıcı önerisi ve takip e-postası.
   await page.getByTestId("nai-email").waitFor({ timeout: 20_000 });
   assert.ok(colloquiumCalls.includes("segment") && colloquiumCalls.includes("enhance"), `Colloquium çağrıları: ${colloquiumCalls}`);
@@ -408,6 +411,15 @@ try {
   await page.getByTestId("nai-slash").getByText("Kararlar ve sorumlular").waitFor({ timeout: 3000 });
   await page.locator(".nai-input textarea").fill("");
   await page.locator(".nai-panel .icon-btn").last().click();
+  // Döküm: bölümün ses kaydı dökümün içinde çalınabilir (bağlantı dökümün konumuna göre çözülür).
+  await page.getByTestId("col-transcript").click();
+  const audio = page.locator(".audio-block audio").first();
+  await audio.waitFor({ timeout: 10_000 });
+  await page.waitForFunction(() => (document.querySelector(".audio-block audio") as HTMLAudioElement | null)?.readyState! >= 1, null, { timeout: 10_000 }).catch(async (e) => {
+    console.error("Döküm ses kaydı yüklenmedi:", await audio.getAttribute("src"));
+    throw e;
+  });
+  await shot("16f-dokum-ses");
   // Grapheus: kısayol ana süreçte kaydedilir ve bırakılır.
   const gra = await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: true, shortcut: "Alt+Shift+F9", clean: true, paste: false, keepHistory: false }));
   assert.equal(gra.ok, true);

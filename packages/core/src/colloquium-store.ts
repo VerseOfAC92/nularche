@@ -16,6 +16,7 @@ import {
   type MeetingPerson,
 } from "./colloquium.ts";
 import { NodeError } from "./errors.ts";
+import { relativeLink, resolveLink } from "./links.ts";
 import type { NodeDoc, NodeMeta, NodeStore } from "./node-store.ts";
 
 export type MeetingLabels = Pick<MeetingLabelSet, "arche" | "peopleArche" | "transcript" | "people" | "notes" | "email">;
@@ -174,16 +175,30 @@ export async function editBody(store: NodeStore, id: string, edit: (body: string
   }
 }
 
-/** Dökümün sonuna yeni bölüm (başlık + ses kaydı) ekler. */
-export async function addSegment(store: NodeStore, meetingId: string, seg: { audio: string; startSec: number; endSec: number }, label: string): Promise<NodeDoc> {
-  const tr = await transcriptOf(store, meetingId, label);
-  const block = segmentBlock(seg.startSec, seg.endSec, encodeURI(seg.audio));
-  return editBody(store, tr.id, (body) => (transcriptAudio(body).includes(seg.audio) ? body : `${body.replace(/\s*$/, "")}${body.trim() ? "\n\n" : ""}${block}`));
+/** Dökümdeki ses kayıtlarının vault yolları: bağlantılar dökümün kendi konumuna göre çözülür. */
+export function transcriptAudioPaths(transcript: { path: string; body: string }): string[] {
+  return transcriptAudio(transcript.body)
+    .map((link) => resolveLink(transcript.path, link))
+    .filter((p): p is string => !!p);
 }
 
-/** Bölümün konuşmalarını yazar (yeniden yazıya dökülürse eskisinin yerini alır). */
+/** Dökümün sonuna yeni bölüm (başlık + ses kaydı) ekler. `seg.audio` vault yoludur; dosyaya göreli bağlantı yazılır. */
+export async function addSegment(store: NodeStore, meetingId: string, seg: { audio: string; startSec: number; endSec: number }, label: string): Promise<NodeDoc> {
+  const tr = await transcriptOf(store, meetingId, label);
+  return editBody(store, tr.id, (body) => {
+    if (transcriptAudioPaths({ path: tr.path, body }).includes(seg.audio)) return body;
+    const block = segmentBlock(seg.startSec, seg.endSec, relativeLink(tr.path, seg.audio));
+    return `${body.replace(/\s*$/, "")}${body.trim() ? "\n\n" : ""}${block}`;
+  });
+}
+
+/** Bölümün konuşmalarını yazar (yeniden yazıya dökülürse eskisinin yerini alır). `audio` vault yoludur. */
 export async function setSegmentText(store: NodeStore, transcriptId: string, audio: string, text: string): Promise<NodeDoc> {
-  return editBody(store, transcriptId, (body) => insertSegmentText(body, encodeURI(audio), text));
+  const tr = await store.read(transcriptId);
+  return editBody(store, transcriptId, (body) => {
+    const link = transcriptAudio(body).find((l) => resolveLink(tr.path, l) === audio) ?? relativeLink(tr.path, audio);
+    return insertSegmentText(body, link, text);
+  });
 }
 
 /** Kayıt dışı başlangıcı/bitişi gibi bir işareti dökümün sonuna ekler. */
@@ -206,7 +221,7 @@ export async function sweepRetention(store: NodeStore, days: number, now = Date.
     if (id) {
       try {
         const tr = await store.read(id);
-        await store.trash(tr.id, { attachments: transcriptAudio(tr.body) });
+        await store.trash(tr.id, { attachments: transcriptAudioPaths(tr) });
         trashed++;
       } catch {
         // döküm zaten yok

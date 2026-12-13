@@ -37,6 +37,14 @@ export const STRINGS_25 = {
   "col.systemLinux": { tr: "Linux'ta bilgisayarın sesi alınamaz; yalnızca mikrofon kaydedilir.", en: "On Linux the computer's audio can't be captured; only the microphone is recorded." },
   "col.systemUnavailableDesktop": { tr: "Bilgisayarın sesi alınamadı; yalnızca mikrofon kaydediliyor.", en: "The computer's audio isn't available; only the microphone is being recorded." },
   "col.systemUnavailableWeb": { tr: "Sekme sesi paylaşılmadı; yalnızca mikrofon kaydediliyor.", en: "No tab audio was shared; only the microphone is being recorded." },
+  "col.systemPermissionMac": {
+    tr: "Bilgisayarın sesi için macOS izni gerekiyor; şimdilik yalnızca mikrofon kaydediliyor. Sistem Ayarları → Gizlilik ve Güvenlik → Ekran ve Sistem Sesi Kaydı'nda Nularche'yi açın (listede yoksa + ile ekleyin), sonra Nularche'yi yeniden başlatın.",
+    en: "The computer's audio needs macOS permission; only the microphone is being recorded for now. Turn on Nularche under System Settings → Privacy & Security → Screen & System Audio Recording (add it with + if it isn't listed), then restart Nularche.",
+  },
+  "col.systemPermissionSettings": {
+    tr: "macOS henüz izin vermedi: Sistem Ayarları → Gizlilik ve Güvenlik → Ekran ve Sistem Sesi Kaydı'nda Nularche'yi açın (listede yoksa + ile ekleyin), sonra Nularche'yi yeniden başlatın.",
+    en: "macOS hasn't allowed it yet: turn on Nularche under System Settings → Privacy & Security → Screen & System Audio Recording (add it with + if it isn't listed), then restart Nularche.",
+  },
   "col.systemSilent": { tr: "Bilgisayardan hiç ses gelmiyor.", en: "No sound is coming from the computer." },
   "col.systemSilentMac": {
     tr: "Bilgisayardan ses gelmiyor. Sistem Ayarları → Gizlilik ve Güvenlik → Ekran ve Sistem Sesi Kaydı'nda Nularche açık olmalı.",

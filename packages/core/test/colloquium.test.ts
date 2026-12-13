@@ -31,7 +31,8 @@ import {
   transcriptText,
   userNotes,
 } from "../src/colloquium.ts";
-import { addMarker, addSegment, createMeeting, sweepRetention } from "../src/colloquium-store.ts";
+import { addMarker, addSegment, createMeeting, sweepRetention, transcriptAudioPaths } from "../src/colloquium-store.ts";
+import { relativeLink, resolveLink } from "../src/links.ts";
 import { AiActivity, NodeStore } from "../src/index.ts";
 import { uploadGeminiFile } from "../src/ai-agent.ts";
 import { createAutoService } from "../../server/src/auto-service.ts";
@@ -56,7 +57,7 @@ test("saat biçimi ve bölüm dökümünün zaman kaydırması", () => {
 
 test("döküm: bölüm yerleştirme, yeniden döküm, kayıt dışı işaretleri ve düz metin", () => {
   let body = `${segmentBlock(0, 300, "Attachments/a%201.webm")}\n${segmentBlock(300, 600, "Attachments/b.webm")}`;
-  assert.deepEqual(transcriptAudio(body), ["Attachments/a 1.webm", "Attachments/b.webm"]);
+  assert.deepEqual(transcriptAudio(body), ["Attachments/a%201.webm", "Attachments/b.webm"]);
   assert.deepEqual(pendingSegments(body), ["Attachments/a%201.webm", "Attachments/b.webm"]);
   body = insertSegmentText(body, "Attachments/a%201.webm", "**[0:05] Ayşe:** ilk");
   body = `${body}\n${markerLine("Kayıt dışı", 290)}\n`;
@@ -161,7 +162,12 @@ test("döküme bölüm ve işaret ekleme; saklama süresi dolunca döküm sesler
   await addMarker(store, note.id, labels.offRecord, 300, labels.transcript);
   await addSegment(store, note.id, { audio: "Attachments/kayıt 2.webm", startSec: 300, endSec: 600 }, labels.transcript);
   const tr = await store.read((await store.read(note.id)).meeting!.transcript!);
-  assert.deepEqual(transcriptAudio(tr.body), ["Attachments/kayıt 1.webm", "Attachments/kayıt 2.webm"]);
+  assert.deepEqual(transcriptAudioPaths(tr), ["Attachments/kayıt 1.webm", "Attachments/kayıt 2.webm"]);
+  // Ses bağlantısı dökümün kendi konumuna göre göreli yazılır; editör ve dışa aktarma dosyayı böyle bulur.
+  const [link] = transcriptAudio(tr.body);
+  assert.ok(link.startsWith("../"), link);
+  assert.equal(link, relativeLink(tr.path, "Attachments/kayıt 1.webm"));
+  assert.equal((await stat(path.join(dir, resolveLink(tr.path, link)!))).isFile(), true);
   assert.ok(tr.body.includes("*— Kayıt dışı · 5:00 —*"));
   assert.deepEqual(await sweepRetention(store, 0), { trashed: 0 });
   assert.deepEqual(await sweepRetention(store, 30), { trashed: 1 });

@@ -271,11 +271,18 @@ try {
       const n = (await (await fetch(`/api/nodes/${id}`)).json()) as { meeting: { transcript: string } };
       return ((await (await fetch(`/api/nodes/${n.meeting.transcript}`)).json()) as { body: string }).body;
     }, meetingId);
-    check(tr.includes("**[0:01] Ayşe:** Webden döküm.") && tr.includes("@[audio](Attachments/"), "toplantı web'de kaydedildi ve bölüm yazıya döküldü");
+    check(tr.includes("**[0:01] Ayşe:** Webden döküm.") && /@\[audio\]\(\.\.\/\.\.\/Attachments\//.test(tr), "toplantı web'de kaydedildi ve bölüm yazıya döküldü");
     await page.getByTestId("nai-email").waitFor({ timeout: 20_000 });
     check(true, "toplantı notu web'de toparlandı (önizleme ve takip e-postası)");
-    if (shots) await page.screenshot({ path: path.join(shots, "7d-colloquium.png") });
     await page.locator(".nai-panel .icon-btn").last().click().catch(() => undefined);
+    await page.getByTestId("col-transcript").click();
+    const played = await page
+      .waitForFunction(() => (document.querySelector(".audio-block audio") as HTMLAudioElement | null)?.readyState! >= 1, null, { timeout: 10_000 })
+      .then(() => true)
+      .catch(() => false);
+    check(played, "dökümdeki ses kaydı web'de yüklenip çalınabiliyor");
+    await page.evaluate((id) => (location.hash = id), meetingId);
+    if (shots) await page.screenshot({ path: path.join(shots, "7d-colloquium.png") });
     await page.getByText("Ayarlar", { exact: true }).first().click();
     await page.getByRole("tab", { name: "Toplantılar" }).click();
     await page.getByTestId("col-retention").waitFor({ timeout: 5000 });
