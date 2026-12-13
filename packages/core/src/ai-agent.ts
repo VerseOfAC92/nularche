@@ -97,8 +97,8 @@ export const CALL_TIMEOUT_MS = 180_000;
 /** Bir isteğin tüm model denemeleriyle birlikte üst süresi. */
 export const REQUEST_DEADLINE_MS = 8 * 60_000;
 
-async function call(fetchImpl: Fetch, api: string, apiKey: string, path: string, body?: unknown, signal?: AbortSignal): Promise<any> {
-  const timeout = AbortSignal.timeout(CALL_TIMEOUT_MS);
+async function call(fetchImpl: Fetch, api: string, apiKey: string, path: string, body?: unknown, signal?: AbortSignal, timeoutMs = CALL_TIMEOUT_MS): Promise<any> {
+  const timeout = AbortSignal.timeout(timeoutMs);
   const abort = signal ? AbortSignal.any([signal, timeout]) : timeout;
   let res: Response;
   let data: any;
@@ -115,7 +115,7 @@ async function call(fetchImpl: Fetch, api: string, apiKey: string, path: string,
     });
   } catch (err) {
     if (signal?.aborted) throw new AgentError("timeout", "request_timeout");
-    if (timeout.aborted) throw new AgentError("timeout", "call_timeout", { min: CALL_TIMEOUT_MS / 60_000 });
+    if (timeout.aborted) throw new AgentError("timeout", "call_timeout", { min: Math.max(1, Math.round(timeoutMs / 60_000)) });
     throw new AgentError("network", "network", { detail: (err as Error).message });
   }
   if (res.ok) return data;
@@ -748,10 +748,13 @@ export async function geminiGenerate(o: {
   fetchImpl?: Fetch;
   api?: string;
   signal?: AbortSignal;
+  /** Bir modelin cevabı için en uzun bekleme; dolarsa sıradaki model denenir (kısa işler için, ör. dikte). */
+  timeoutMs?: number;
 }): Promise<{ text: string; model: string }> {
   const fetchImpl = o.fetchImpl ?? fetch;
   let last: AgentError | null = null;
   for (const model of o.models) {
+    const started = Date.now();
     try {
       const data = await call(
         fetchImpl,
@@ -763,20 +766,28 @@ export async function geminiGenerate(o: {
           generationConfig: { temperature: o.temperature ?? 0.2, ...(o.schema ? { responseMimeType: "application/json", responseSchema: o.schema } : {}) },
         },
         o.signal,
+        o.timeoutMs,
       );
       const text = (data?.candidates?.[0]?.content?.parts ?? [])
         .filter((p: any) => typeof p.text === "string" && !p.thought)
         .map((p: any) => p.text)
         .join("")
         .trim();
+      traceGemini(model, started, "ok");
       if (text || data?.candidates?.[0]?.finishReason === "STOP") return { text, model };
       last = new AgentError("busy", "empty_reply");
     } catch (err) {
+      traceGemini(model, started, err instanceof AgentError ? err.kind : "error");
       if (!(err instanceof AgentError) || err.kind === "auth" || err.kind === "quota") throw err;
       last = err;
     }
   }
   throw last ?? new AgentError("model", "no_models");
+}
+
+/** NULARCHE_DEBUG açıkken her model denemesinin süresi ve sonucu (yalnızca Node; anahtar ve içerik yazılmaz). */
+function traceGemini(model: string, started: number, outcome: string): void {
+  if (typeof process !== "undefined" && process.env?.NULARCHE_DEBUG) console.error(`[gemini] ${model} ${outcome} ${Date.now() - started}ms`);
 }
 
 /** Gemini dosya yükleme adresi: API kökünün yolunun başına `/upload` gelir. */

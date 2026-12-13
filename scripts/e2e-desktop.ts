@@ -56,6 +56,10 @@ const gemini = createServer(async (req, res) => {
   const body = JSON.parse(raw);
   // Colloquium: bölüm dökümü ve notu toparlama (sayılmaz; yukarıdaki AI adımı yalnızca kendi çağrılarını sayar).
   const lastText: string = body.contents?.[0]?.parts?.at(-1)?.text ?? "";
+  if (lastText.includes("Transcribe this dictation")) {
+    colloquiumCalls.push("dictate");
+    return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "Yarın saat onda arayacağım." }] }, finishReason: "STOP" }] }));
+  }
   if (lastText.includes("meeting recording")) {
     colloquiumCalls.push("segment");
     return res.end(JSON.stringify({ candidates: [{ content: { role: "model", parts: [{ text: "[0:01] Ayşe: Bütçeyi onaylıyoruz." }] }, finishReason: "STOP" }] }));
@@ -386,9 +390,6 @@ try {
     console.error("Colloquium çubuğu:", await page.getByTestId("col-bar").innerText());
     throw e;
   });
-  // macOS: ekran ve sistem sesi kaydı izni yoksa kullanıcıya doğru ayar gösterilir (yalnızca "alınamadı" denmez).
-  const screenAccess = await page.evaluate(() => (window as unknown as { nularche: { screenAccess(): Promise<string> } }).nularche.screenAccess());
-  if (process.platform === "darwin" && screenAccess !== "granted") await page.getByTestId("col-system-permission").waitFor({ timeout: 5000 });
   await page.waitForTimeout(2200);
   await page.getByTestId("col-offrecord").click();
   await page.getByTestId("col-resume").click();
@@ -423,6 +424,90 @@ try {
   // Grapheus: kısayol ana süreçte kaydedilir ve bırakılır.
   const gra = await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: true, shortcut: "Alt+Shift+F9", clean: true, paste: false, keepHistory: false }));
   assert.equal(gra.ok, true);
+  // Dikte: ses ana sürece gider, metin panoya yazılır ve sonuç pencerede gösterilmek üzere döner (yapıştırma kapalı).
+  await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: true, shortcut: "Alt+Shift+F9", clean: true, paste: false, keepHistory: true }));
+  const dictated = await page.evaluate(async () => {
+    const ac = new AudioContext();
+    const dest = ac.createMediaStreamDestination();
+    const osc = ac.createOscillator();
+    osc.connect(dest);
+    osc.start();
+    const mr = new MediaRecorder(dest.stream, { mimeType: "audio/webm;codecs=opus" });
+    const chunks: Blob[] = [];
+    mr.ondataavailable = (e) => chunks.push(e.data);
+    mr.start();
+    await new Promise((r) => setTimeout(r, 900));
+    await new Promise<void>((r) => ((mr.onstop = () => r()), mr.stop()));
+    const blob = new Blob(chunks, { type: "audio/webm" });
+    const b64 = await new Promise<string>((r) => {
+      const fr = new FileReader();
+      fr.onload = () => r(String(fr.result).split(",")[1]);
+      fr.readAsDataURL(blob);
+    });
+    const n = (window as unknown as { nularche: { grapheusAudio(d: string, m: string): Promise<{ outcome: string; message?: string }>; grapheusHistory(): Promise<{ text: string }[]> } }).nularche;
+    const res = await n.grapheusAudio(b64, "audio/webm");
+    return { res, history: (await n.grapheusHistory()).map((h) => h.text) };
+  });
+  assert.equal(dictated.res.outcome, "copied", JSON.stringify(dictated));
+  assert.match(dictated.res.message ?? "", /Panoya kopyalandı/);
+  assert.equal(dictated.history[0], "Yarın saat onda arayacağım.");
+  assert.equal(await app.evaluate(({ clipboard }) => clipboard.readText()), "Yarın saat onda arayacağım.");
+  // Yapıştırma açık ama macOS Erişilebilirlik izni yoksa: metin panoda kalır, neden ve ayar düğmesi döner.
+  if (process.platform === "darwin" && !(await app.evaluate(({ systemPreferences }) => systemPreferences.isTrustedAccessibilityClient(false)))) {
+    await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: true, shortcut: "Alt+Shift+F9", clean: true, paste: true, keepHistory: false }));
+    const noAccess = await page.evaluate(async () => {
+      const ac = new AudioContext();
+      const dest = ac.createMediaStreamDestination();
+      const osc = ac.createOscillator();
+      osc.connect(dest);
+      osc.start();
+      const mr = new MediaRecorder(dest.stream, { mimeType: "audio/webm;codecs=opus" });
+      const chunks: Blob[] = [];
+      mr.ondataavailable = (e) => chunks.push(e.data);
+      mr.start();
+      await new Promise((r) => setTimeout(r, 700));
+      await new Promise<void>((r) => ((mr.onstop = () => r()), mr.stop()));
+      const b64 = await new Promise<string>((r) => {
+        const fr = new FileReader();
+        fr.onload = () => r(String(fr.result).split(",")[1]);
+        fr.readAsDataURL(new Blob(chunks, { type: "audio/webm" }));
+      });
+      return (window as unknown as { nularche: { grapheusAudio(d: string, m: string): Promise<{ outcome: string; message?: string; action?: string }> } }).nularche.grapheusAudio(b64, "audio/webm");
+    });
+    assert.equal(noAccess.outcome, "copied", JSON.stringify(noAccess));
+    assert.equal(noAccess.action, "accessibility");
+    assert.match(noAccess.message ?? "", /Erişilebilirlik izni/);
+  }
+  // Ayarlar: kısayol alanı kayıt sırasında genel kısayolu bırakır, yeni birleşimi kaydeder.
+  await page.locator(".sidebar-foot .side-btn").last().click();
+  await page.getByRole("tab", { name: "Toplantılar" }).click();
+  const registered = (k: string) => app.evaluate(({ globalShortcut }, key) => globalShortcut.isRegistered(key), k);
+  const recordShortcut = async (combo: string, shown: string) => {
+    await page.getByTestId("gra-shortcut").click();
+    await page.getByTestId("gra-shortcut").getByText("Tuşlara basın…").waitFor({ timeout: 3000 });
+    await page.keyboard.press(combo);
+    await page.getByTestId("gra-shortcut").getByText(shown).waitFor({ timeout: 3000 });
+  };
+  // Kapalıyken kısayol yalnızca kaydedilir; açınca o kısayol alınır.
+  await recordShortcut("Alt+Shift+F9", "F9");
+  await page.getByTestId("gra-enabled").check();
+  for (let i = 0; i < 30 && !(await registered("Alt+Shift+F9")); i++) await page.waitForTimeout(100);
+  assert.equal(await registered("Alt+Shift+F9"), true, "Grapheus açılınca kısayol alınmadı");
+  // Yeni kısayol kaydedilirken eski kısayol bırakılır (basılan tuşlar dikteyi başlatmaz), sonra yenisi alınır.
+  await page.getByTestId("gra-shortcut").click();
+  await page.getByTestId("gra-shortcut").getByText("Tuşlara basın…").waitFor({ timeout: 3000 });
+  assert.equal(await registered("Alt+Shift+F9"), false, "kayıt sırasında eski kısayol bırakılmadı");
+  await page.keyboard.press("KeyA");
+  await page.getByTestId("gra-shortcut").getByText("⌘, ⌃, ⌥ ya da ⇧ ile birlikte bir tuşa basın…").waitFor({ timeout: 3000 });
+  await page.keyboard.press("Alt+Shift+F8");
+  await page.getByTestId("gra-shortcut").getByText("F8").waitFor({ timeout: 3000 });
+  for (let i = 0; i < 30 && !(await registered("Alt+Shift+F8")); i++) await page.waitForTimeout(100);
+  assert.equal(await registered("Alt+Shift+F8"), true, "yeni kısayol kaydedilmedi");
+  assert.equal(await registered("Alt+Shift+F9"), false, "eski kısayol bırakılmadı");
+  await page.getByTestId("gra-enabled").uncheck();
+  for (let i = 0; i < 30 && (await registered("Alt+Shift+F8")); i++) await page.waitForTimeout(100);
+  assert.equal(await registered("Alt+Shift+F8"), false, "Grapheus kapatılınca kısayol bırakılmadı");
+  await page.keyboard.press("Escape");
   await page.evaluate(() => (window as unknown as { nularche: { grapheusConfigure(c: object): Promise<{ ok: boolean }> } }).nularche.grapheusConfigure({ enabled: false, shortcut: "Alt+Shift+F9" }));
   await page.evaluate((h) => (location.hash = h), backTo);
   await page.locator(".editor .ProseMirror").first().waitFor({ timeout: 10_000 });

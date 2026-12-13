@@ -5,7 +5,7 @@
 
 import { useSyncExternalStore } from "react";
 import { api, errorMessage } from "../api.ts";
-import { autoBridge, desktop } from "../desktop.ts";
+import { autoBridge } from "../desktop.ts";
 import { getLang } from "../i18n/index.ts";
 
 /** Bir parçanın süresi (saniye). Gemini'ye satır içi gönderilebilecek boyutun çok altında kalır (~1,2 MB). */
@@ -16,8 +16,7 @@ const MIN_SEGMENT_SEC = 1.5;
 const SILENT_HINT_MS = 20_000;
 
 export type Phase = "idle" | "starting" | "recording" | "paused" | "offrecord" | "stopping";
-/** "permission": macOS, Nularche'ye ekran ve sistem sesi kaydı izni vermemiş (masaüstü). */
-export type SystemAudio = "off" | "on" | "unavailable" | "permission" | "silent";
+export type SystemAudio = "off" | "on" | "unavailable" | "silent";
 export type SegmentStatus = "uploading" | "queued" | "transcribing" | "done" | "failed" | "skipped";
 
 export interface Segment {
@@ -256,8 +255,6 @@ export async function startRecording(meetingId: string, title: string, opts: { s
     return { ok: false, error: "mic" };
   }
   const sys = await sysReq;
-  // macOS izni yoksa kullanıcıya doğru ayar gösterilir (izin verildikten sonra uygulama yeniden başlatılmalı).
-  const sysDenied = opts.system && !sys && desktop?.platform === "darwin" && (await desktop.screenAccess?.().catch(() => "unknown")) !== "granted";
   const ctx = new AudioContext();
   // Kullanıcı etkileşimi süresi dolmuşsa resume beklemede kalabilir; kayıt yine başlar (bağlam etkileşimle açılır).
   await Promise.race([ctx.resume().catch(() => undefined), new Promise((r) => setTimeout(r, 1500))]);
@@ -297,7 +294,7 @@ export async function startRecording(meetingId: string, title: string, opts: { s
   rig = r;
   startRecorder(r);
   scheduleRotation(r);
-  emit({ phase: "recording", system: !opts.system ? "off" : sys ? "on" : sysDenied ? "permission" : "unavailable" });
+  emit({ phase: "recording", system: !opts.system ? "off" : sys ? "on" : "unavailable" });
   tick(r);
   return { ok: true };
 }

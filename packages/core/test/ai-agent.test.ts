@@ -298,3 +298,22 @@ test("hata cevabı isteğin dilinde yazılır (İngilizce arayüz)", async () =>
   assert.match(err.text("en"), /Gemini API key is invalid/);
   assert.match(err.text("tr"), /anahtarı geçersiz/);
 });
+
+test("geminiGenerate: cevap vermeyen model timeoutMs dolunca atlanır, sıradaki modelin cevabı döner", async () => {
+  const { geminiGenerate } = await import("../src/ai-agent.ts");
+  const seen: string[] = [];
+  const fetchImpl = (async (url: string, init?: RequestInit) => {
+    const model = /models\/([^:]+):/.exec(url)![1];
+    seen.push(model);
+    if (model === "takilan") {
+      // Hiç cevap vermez; yalnızca iptal sinyaliyle biter.
+      return new Promise<Response>((_r, reject) => init!.signal!.addEventListener("abort", () => reject(init!.signal!.reason)));
+    }
+    return new Response(JSON.stringify({ candidates: [{ content: { parts: [{ text: "Merhaba" }] }, finishReason: "STOP" }] }), { status: 200 });
+  }) as typeof fetch;
+  const started = Date.now();
+  const out = await geminiGenerate({ apiKey: "k", models: ["takilan", "hizli"], parts: [{ text: "x" }], fetchImpl, timeoutMs: 150 });
+  assert.deepEqual(out, { text: "Merhaba", model: "hizli" });
+  assert.deepEqual(seen, ["takilan", "hizli"]);
+  assert.ok(Date.now() - started < 2000);
+});

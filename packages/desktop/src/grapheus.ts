@@ -9,7 +9,7 @@ import { execFile } from "node:child_process";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
-import { BrowserWindow, clipboard, globalShortcut, ipcMain, Notification, screen, shell, systemPreferences } from "electron";
+import { BrowserWindow, clipboard, globalShortcut, ipcMain, screen, shell, systemPreferences } from "electron";
 import { d } from "./i18n.ts";
 
 const run = promisify(execFile);
@@ -21,6 +21,17 @@ export interface GrapheusConfig {
   paste: boolean;
   keepHistory: boolean;
 }
+
+/** Kayıt penceresine dönen sonuç: pencere bunu birkaç saniye gösterir (yapıştırıldıysa hemen kapanır). */
+export interface GrapheusResult {
+  outcome: "pasted" | "copied" | "empty" | "error";
+  message?: string;
+  /** Kullanıcının açması gereken ayar (pencerede düğme olarak gösterilir). */
+  action?: "accessibility" | "automation";
+}
+
+/** Yapıştırmanın sonucu: macOS'ta Erişilebilirlik izni yoksa ya da System Events'i denetleme izni verilmediyse. */
+type PasteResult = "ok" | "accessibility" | "automation" | "failed";
 
 interface HistoryItem {
   at: number;
@@ -34,6 +45,8 @@ export interface GrapheusContext {
   /** Uygulamanın yerel sunucu adresi (kayıt penceresi buradan yüklenir). */
   url: () => string | null;
   preload: string;
+  /** Pencerenin dil ve tema argümanları (ana pencereyle aynı). */
+  args: () => string[];
   dataDir: () => string;
   dictate: (data: string, mime: string, clean: boolean) => Promise<{ ok: boolean; text?: string; error?: string; needsAuto?: boolean; quota?: boolean }>;
 }
@@ -42,7 +55,10 @@ export function registerGrapheus(ctx: GrapheusContext) {
   let config: GrapheusConfig = { enabled: false, shortcut: "", clean: true, paste: true, keepHistory: true };
   let registered: string | null = null;
   let pill: BrowserWindow | null = null;
+  let pillArgs = "";
   let recording = false;
+  let suspended = false;
+  let askedAccess = false;
   const historyFile = () => path.join(ctx.dataDir(), "grapheus-history.json");
 
   async function readHistory(): Promise<HistoryItem[]> {
@@ -62,17 +78,17 @@ export function registerGrapheus(ctx: GrapheusContext) {
     await writeFile(historyFile(), JSON.stringify(list), { mode: 0o600 });
   }
 
-  function notify(body: string) {
-    if (Notification.isSupported()) new Notification({ title: "Grapheus", body, silent: true }).show();
-  }
-
   function ensurePill(): BrowserWindow | null {
     const base = ctx.url();
     if (!base) return null;
+    const args = ctx.args();
+    // Dil ya da tema değiştiyse boştaki pencere yenisiyle değişir.
+    if (pill && !pill.isDestroyed() && !recording && pillArgs !== args.join(" ")) pill.destroy();
     if (pill && !pill.isDestroyed()) return pill;
+    pillArgs = args.join(" ");
     const area = screen.getPrimaryDisplay().workArea;
-    const width = 300;
-    const height = 64;
+    const width = 480;
+    const height = 84;
     pill = new BrowserWindow({
       width,
       height,
@@ -88,7 +104,7 @@ export function registerGrapheus(ctx: GrapheusContext) {
       show: false,
       hasShadow: false,
       ...(process.platform === "darwin" ? { type: "panel" } : {}),
-      webPreferences: { preload: ctx.preload, contextIsolation: true, sandbox: true, backgroundThrottling: false, additionalArguments: ["--nlc-grapheus=1"] },
+      webPreferences: { preload: ctx.preload, contextIsolation: true, sandbox: true, backgroundThrottling: false, additionalArguments: ["--nlc-grapheus=1", ...args] },
     });
     pill.setAlwaysOnTop(true, "floating");
     pill.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
@@ -113,41 +129,64 @@ export function registerGrapheus(ctx: GrapheusContext) {
     else send();
   }
 
-  async function paste(): Promise<boolean> {
+  async function paste(): Promise<PasteResult> {
     try {
       if (process.platform === "darwin") {
+        // Ayarlarda açık görünen izin uygulamanın önceki bir sürümüne ait olabilir (imza değişince macOS onu bu
+        // sürüme uygulamaz ve yeniden sormaz); bu durumda da false döner.
         if (!systemPreferences.isTrustedAccessibilityClient(false)) {
-          systemPreferences.isTrustedAccessibilityClient(true);
-          return false;
+          if (!askedAccess) systemPreferences.isTrustedAccessibilityClient(true);
+          askedAccess = true;
+          return "accessibility";
         }
-        await run("osascript", ["-e", 'tell application "System Events" to keystroke "v" using command down']);
-        return true;
+        try {
+          await run("osascript", ["-e", 'tell application "System Events" to keystroke "v" using command down']);
+        } catch (err) {
+          // -1743: Otomasyon'da Nularche'nin System Events'i denetlemesine izin verilmemiş.
+          const detail = `${(err as { stderr?: string }).stderr ?? ""} ${(err as Error).message}`;
+          if (process.env.NULARCHE_DEBUG) console.error("[grapheus] paste", detail);
+          return /-1743|not allowed|izin/i.test(detail) ? "automation" : "failed";
+        }
+        return "ok";
       }
       if (process.platform === "win32") {
         await run("powershell.exe", ["-NoProfile", "-NonInteractive", "-Command", "$w = New-Object -ComObject wscript.shell; $w.SendKeys('^v')"], { windowsHide: true });
-        return true;
+        return "ok";
       }
       await run("xdotool", ["key", "--clearmodifiers", "ctrl+v"]);
-      return true;
-    } catch {
-      return false;
+      return "ok";
+    } catch (err) {
+      if (process.env.NULARCHE_DEBUG) console.error("[grapheus] paste", (err as Error).message);
+      return "failed";
     }
   }
 
-  function apply(next: GrapheusConfig): { ok: boolean; error?: string } {
-    config = next;
-    if (registered) {
-      globalShortcut.unregister(registered);
-      registered = null;
-    }
-    if (!next.enabled || !next.shortcut) return { ok: true };
+  function register(shortcut: string): { ok: boolean; error?: string } {
     try {
-      if (!globalShortcut.register(next.shortcut, toggle)) return { ok: false, error: d("grapheus.taken") };
+      if (!globalShortcut.register(shortcut, toggle)) return { ok: false, error: d("grapheus.taken") };
     } catch {
       return { ok: false, error: d("grapheus.badShortcut") };
     }
-    registered = next.shortcut;
+    registered = shortcut;
     return { ok: true };
+  }
+
+  /** Yeni ayarı uygular. Yeni kısayol alınamazsa önceki kısayol ve ayar korunur. */
+  function apply(next: GrapheusConfig): { ok: boolean; error?: string } {
+    const previous = registered;
+    if (registered) globalShortcut.unregister(registered);
+    registered = null;
+    if (!next.enabled || !next.shortcut || suspended) {
+      config = next;
+      return { ok: true };
+    }
+    const res = register(next.shortcut);
+    if (!res.ok) {
+      if (previous && config.enabled) register(previous);
+      return res;
+    }
+    config = next;
+    return res;
   }
 
   ipcMain.handle("nularche:grapheus-configure", (_e, raw: unknown) => {
@@ -160,32 +199,42 @@ export function registerGrapheus(ctx: GrapheusContext) {
       keepHistory: r.keepHistory !== false,
     });
   });
+  // Ayarlarda yeni kısayol kaydedilirken genel kısayol bırakılır; yoksa basılan tuşlar dikteyi başlatırdı.
+  ipcMain.handle("nularche:grapheus-suspend", (_e, on: unknown) => {
+    suspended = on === true;
+    if (suspended && registered) {
+      globalShortcut.unregister(registered);
+      registered = null;
+    } else if (!suspended && !registered && config.enabled && config.shortcut) register(config.shortcut);
+  });
   ipcMain.handle("nularche:grapheus-history", () => readHistory());
   ipcMain.handle("nularche:grapheus-clear-history", () => rm(historyFile(), { force: true }));
   ipcMain.handle("nularche:grapheus-permission", () => ({ accessibility: process.platform === "darwin" ? systemPreferences.isTrustedAccessibilityClient(false) : null }));
 
   // Kayıt penceresi: ses → metin → pano → yapıştır.
-  ipcMain.handle("nularche:grapheus-audio", async (_e, data: unknown, mime: unknown) => {
+  // Kayıt penceresi: ses → metin → pano → yapıştır. Sonuç pencerede gösterilir (bildirimler kapalı olabilir).
+  ipcMain.handle("nularche:grapheus-audio", async (_e, data: unknown, mime: unknown): Promise<GrapheusResult> => {
     recording = false;
-    if (typeof data !== "string" || typeof mime !== "string") return { ok: false };
+    if (typeof data !== "string" || typeof mime !== "string") return { outcome: "error", message: d("grapheus.failed") };
     const res = await ctx.dictate(data, mime, config.clean);
-    if (!res.ok || !res.text) {
-      pill?.hide();
-      if (!res.ok) notify(res.needsAuto ? d("grapheus.needsAuto") : res.quota ? d("grapheus.quota") : (res.error ?? d("grapheus.failed")));
-      return res;
+    if (!res.ok) {
+      if (process.env.NULARCHE_DEBUG) console.error("[grapheus]", res);
+      return { outcome: "error", message: res.needsAuto ? d("grapheus.needsAuto") : res.quota ? d("grapheus.quota") : res.error || d("grapheus.failed") };
     }
+    const text = res.text?.trim() ?? "";
+    if (!text) return { outcome: "empty", message: d("grapheus.empty") };
     const previous = await clipboard.readText();
-    await clipboard.writeText(res.text);
-    await remember(res.text);
-    pill?.hide();
-    if (config.paste) {
-      // Pencere gizlendikten sonra önceki uygulama odakta kalır; kısa bir bekleme yapıştırmayı güvenli kılar.
-      await new Promise((r) => setTimeout(r, 120));
-      const pasted = await paste();
-      if (!pasted) notify(d("grapheus.copied"));
-      else if (previous && previous !== res.text) setTimeout(() => void clipboard.readText().then((now) => (now === res.text ? clipboard.writeText(previous) : undefined)), 1500);
-    } else notify(d("grapheus.copied"));
-    return res;
+    await clipboard.writeText(text);
+    await remember(text);
+    if (!config.paste) return { outcome: "copied", message: d("grapheus.copiedOnly") };
+    // Pencere odağı almadığı için yazdığınız uygulama önde kalır; kısa bir bekleme yapıştırmayı güvenli kılar.
+    await new Promise((r) => setTimeout(r, 120));
+    const pasted = await paste();
+    if (pasted === "accessibility") return { outcome: "copied", message: d("grapheus.copiedAccess"), action: "accessibility" };
+    if (pasted === "automation") return { outcome: "copied", message: d("grapheus.copiedAutomation"), action: "automation" };
+    if (pasted === "failed") return { outcome: "copied", message: d("grapheus.copiedOnly") };
+    if (previous && previous !== text) setTimeout(() => void clipboard.readText().then((now) => (now === text ? clipboard.writeText(previous) : undefined)), 1500);
+    return { outcome: "pasted", message: d("grapheus.pasted") };
   });
   ipcMain.handle("nularche:grapheus-cancel", () => {
     recording = false;
@@ -193,6 +242,9 @@ export function registerGrapheus(ctx: GrapheusContext) {
   });
   ipcMain.handle("nularche:open-accessibility", () => {
     if (process.platform === "darwin") void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility");
+  });
+  ipcMain.handle("nularche:open-automation", () => {
+    if (process.platform === "darwin") void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_Automation");
   });
 
   return {

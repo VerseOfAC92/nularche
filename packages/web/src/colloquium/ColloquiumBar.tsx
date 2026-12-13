@@ -104,7 +104,7 @@ export function ColloquiumBar({
               {rec.phase === "offrecord" ? t("col.offRecordOn") : rec.phase === "paused" ? t("col.paused") : rec.phase === "stopping" ? t("col.stopping") : rec.phase === "starting" ? t("col.starting") : t("col.recording")}
             </span>
             <Meter value={rec.mic} label={t("col.mic")} />
-            {rec.system !== "off" && <Meter value={rec.sys} label={t("col.system")} off={rec.system === "unavailable" || rec.system === "permission"} />}
+            {rec.system !== "off" && <Meter value={rec.sys} label={t("col.system")} off={rec.system === "unavailable"} />}
             <span className="grow" />
             {rec.phase === "recording" && (
               <>
@@ -161,7 +161,7 @@ export function ColloquiumBar({
           </button>
         )}
       </div>
-      {mine && (rec.segments.length > 0 || rec.system === "silent" || rec.system === "unavailable" || rec.system === "permission") && (
+      {mine && (rec.segments.length > 0 || rec.system === "silent" || rec.system === "unavailable") && (
         <div className="col-row col-sub muted small">
           {rec.segments.length > 0 && <span data-testid="col-segments">{segmentSummary(rec)}</span>}
           {failed && !transcribing && (
@@ -170,14 +170,6 @@ export function ColloquiumBar({
             </button>
           )}
           {live && rec.system === "unavailable" && <span>{desktop ? t("col.systemUnavailableDesktop") : t("col.systemUnavailableWeb")}</span>}
-          {live && rec.system === "permission" && (
-            <span data-testid="col-system-permission">
-              {t("col.systemPermissionMac")}{" "}
-              <button className="link-btn" onClick={() => void desktop?.openAudioCapturePrivacy?.()}>
-                {t("col.openPrivacy")}
-              </button>
-            </span>
-          )}
           {live && rec.system === "silent" && (
             <span>
               {desktop?.platform === "darwin" ? t("col.systemSilentMac") : webSession ? t("col.systemSilentWeb") : t("col.systemSilent")}{" "}

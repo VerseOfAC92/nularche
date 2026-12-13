@@ -74,6 +74,8 @@ export interface VoiceStartInput {
 
 /** Sesli oturuma verilecek en fazla not içeriği; daha uzunsa model read_node ile okur. */
 const VOICE_NOTE_CHARS = 6000;
+/** Grapheus dikte çağrısında bir modelin en uzun beklenme süresi. */
+const DICTATION_TIMEOUT_MS = 30_000;
 const NODE_ID = /^[\w-]{1,128}$/;
 
 /**
@@ -725,6 +727,8 @@ export function createAutoService(ctx: AutoServiceContext) {
           parts: [{ inline_data: { mime_type: mime.split(";")[0], data } }, { text: dictationPrompt({ terms: parseTerms((prefs as Record<string, unknown>).onomasticon), clean: clean !== false }) }],
           temperature: 0.1,
           api: ctx.api,
+          // Kısa bir dikte birkaç saniyede çevrilir; takılan model beklenmez, sıradaki denenir.
+          timeoutMs: DICTATION_TIMEOUT_MS,
         });
         return { ok: true, text: text.replace(/^"|"$/g, "").trim() };
       } catch (err) {

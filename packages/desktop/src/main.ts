@@ -5,7 +5,7 @@
 // seçtiği resmi araçta (Claude, ChatGPT, Gemini) "nularche" MCP sunucusuyla yapılır.
 
 import { randomBytes } from "node:crypto";
-import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, safeStorage, session, shell, systemPreferences, type BrowserWindowConstructorOptions, type MenuItemConstructorOptions } from "electron";
+import { app, BrowserWindow, clipboard, desktopCapturer, dialog, globalShortcut, ipcMain, Menu, nativeTheme, Notification, powerMonitor, safeStorage, session, shell, type BrowserWindowConstructorOptions, type MenuItemConstructorOptions } from "electron";
 import { existsSync } from "node:fs";
 import { copyFile, mkdir, readdir, readFile, rename, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
@@ -338,10 +338,12 @@ async function openOrigin(originDir: string): Promise<void> {
     const fromApp = requestingOrigin === base || requestingOrigin === new URL(base).origin;
     return fromApp && (permission === "media" || permission === "display-capture" || permission === "clipboard-sanitized-write" || permission === "clipboard-read" || permission === "fullscreen");
   });
-  // Colloquium: toplantı kaydında bilgisayarın sesi. Ekran görüntüsü istenmez; sistem tek bir ekran kaynağıyla birlikte
-  // "loopback" sesi verir, arayüz görüntü izini hemen kapatır. Yalnızca uygulamanın kendi sayfası isteyebilir.
+  // Colloquium: toplantı kaydında bilgisayarın sesi ("loopback"); arayüz görüntü izini hemen kapatır. Yalnızca
+  // uygulamanın kendi sayfası isteyebilir. macOS'ta görüntü kaynağı uygulamanın kendi penceresidir: böylece ekran
+  // kaydı izni gerekmez, macOS yalnızca "Sistem Sesi Kaydı" iznini (NSAudioCaptureUsageDescription) sorar.
   session.defaultSession.setDisplayMediaRequestHandler(async (request, callback) => {
     if (!own(request.frame?.url) || !request.audioRequested) return callback({});
+    if (process.platform === "darwin" && request.frame) return callback({ video: request.frame, audio: "loopback" });
     try {
       const sources = await desktopCapturer.getSources({ types: ["screen"], thumbnailSize: { width: 0, height: 0 } });
       if (!sources[0]) return callback({});
@@ -838,13 +840,13 @@ function registerIpc(): void {
     });
     n.show();
   });
-  ipcMain.handle("nularche:screen-access", () => (process.platform === "darwin" ? systemPreferences.getMediaAccessStatus("screen") : "granted"));
   ipcMain.handle("nularche:open-audio-capture-privacy", () => {
     if (process.platform === "darwin") void shell.openExternal("x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture");
   });
   grapheusHooks = registerGrapheus({
     url: () => server?.url ?? null,
     preload: resourcePath("preload.cjs"),
+    args: () => [`--nlc-lang=${desktopLang()}`, `--nlc-theme=${settings.theme ?? "system"}`],
     dataDir: () => dirs.data,
     dictate: (data, mime, clean) => aiHooks!.dictate(data, mime, clean),
   });

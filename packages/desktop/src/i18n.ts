@@ -133,7 +133,17 @@ const STRINGS = {
   "grapheus.needsAuto": { tr: "Sesli yazma için Nularche'de Otomatik modu (Gemini anahtarı) açın.", en: "Turn on Automatic mode (Gemini key) in Nularche to use voice typing." },
   "grapheus.quota": { tr: "Gemini'nin ücretsiz kotası şimdilik doldu; biraz sonra yeniden deneyin.", en: "Gemini's free quota is used up for now; try again in a little while." },
   "grapheus.failed": { tr: "Ses yazıya çevrilemedi.", en: "The audio couldn't be turned into text." },
-  "grapheus.copied": { tr: "Metin panoya kopyalandı; yapıştırmak için ⌘V / Ctrl+V'ye basın. Kendiliğinden yapıştırması için Nularche'ye Erişilebilirlik izni verin.", en: "The text is on the clipboard; press ⌘V / Ctrl+V to paste. Give Nularche Accessibility permission to paste it for you." },
+  "grapheus.pasted": { tr: "Yapıştırıldı.", en: "Pasted." },
+  "grapheus.copiedAccess": {
+    tr: "Panoya kopyalandı; ⌘V ile yapıştırın. Kendiliğinden yapıştırma için Erişilebilirlik izni gerekiyor: listede açık görünüyorsa Nularche'yi − ile kaldırıp + ile yeniden ekleyin.",
+    en: "Copied; paste with ⌘V. Pasting for you needs Accessibility permission: if Nularche already looks allowed, remove it with − and add it again with +.",
+  },
+  "grapheus.copiedAutomation": {
+    tr: "Panoya kopyalandı; ⌘V ile yapıştırın. Kendiliğinden yapıştırma için Otomasyon'da Nularche → System Events izni gerekiyor.",
+    en: "Copied; paste with ⌘V. Pasting for you needs Automation permission for Nularche → System Events.",
+  },
+  "grapheus.copiedOnly": { tr: "Panoya kopyalandı; ⌘V / Ctrl+V ile yapıştırın.", en: "Copied; paste with ⌘V / Ctrl+V." },
+  "grapheus.empty": { tr: "Konuşma duyulmadı.", en: "No speech was heard." },
   "rem.notifyTitle": { tr: "Nularche hatırlatıcısı", en: "Nularche reminder" },
   "rem.missed": { tr: "{n} hatırlatıcının zamanı Nularche kapalıyken geçti. Takvim'deki Hatırlatıcılar panelinde görebilirsiniz.", en: "{n} reminders came due while Nularche was closed. See them in the Reminders panel on the Calendar." },
   "import.filesTitle": { tr: "İçe aktarılacak notları seçin", en: "Choose notes to import" },
