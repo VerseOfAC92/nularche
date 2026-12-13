@@ -512,6 +512,31 @@ try {
   await page.evaluate((h) => (location.hash = h), backTo);
   await page.locator(".editor .ProseMirror").first().waitFor({ timeout: 10_000 });
 
+  // PDF olarak kaydet: yalnızca not basılır (pencere çubuğu sayfalara basılıp satırları örtmez), sayfa numarası vardır.
+  {
+    const items = Array.from({ length: 45 }, (_v, i) => `${i + 1}. Madde ${String(i + 1).padStart(2, "0")}: ${"uzun bir açıklama cümlesi ".repeat(4)}\n   - alt madde ${i + 1}`).join("\n");
+    const pdfNote = await page.evaluate(async (body) => (await (await fetch("/api/nodes", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ title: "PDF denemesi", parentNodeId: null, body }) })).json()).id as string, items);
+    await page.evaluate((h) => (location.hash = h), pdfNote);
+    await page.locator(".editor .ProseMirror").first().getByText("Madde 45:", { exact: false }).first().waitFor({ timeout: 10_000 });
+    const pdfPath = path.join(home, "PDF denemesi.pdf");
+    await app.evaluate(({ dialog }, file) => {
+      dialog.showSaveDialog = (async () => ({ canceled: false, filePath: file })) as typeof dialog.showSaveDialog;
+    }, pdfPath);
+    const saved = await page.evaluate(() => (window as unknown as { nularche: { printPdf(t: string): Promise<string | null> } }).nularche.printPdf("PDF denemesi"));
+    assert.equal(saved, pdfPath);
+    const { getDocument } = await import("pdfjs-dist/legacy/build/pdf.mjs");
+    const pdf = await getDocument({ data: new Uint8Array(await readFile(pdfPath)), verbosity: 0 }).promise;
+    assert.ok(pdf.numPages >= 2, `PDF tek sayfa: ${pdf.numPages}`);
+    const pages: string[][] = [];
+    for (let i = 1; i <= pdf.numPages; i++) pages.push((await (await pdf.getPage(i)).getTextContent()).items.map((it) => ("str" in it ? it.str.trim() : "")).filter(Boolean));
+    for (const [i, words] of pages.entries()) {
+      assert.ok(!words.includes("Nularche"), `pencere çubuğu ${i + 1}. sayfaya basıldı`);
+      assert.ok(words.includes(`${i + 1} / ${pdf.numPages}`) || words.join(" ").includes(`${i + 1} / ${pdf.numPages}`), `${i + 1}. sayfada sayfa numarası yok`);
+    }
+    const all = pages.flat().join(" ");
+    for (let i = 1; i <= 45; i++) assert.ok(all.includes(`Madde ${String(i).padStart(2, "0")}`), `PDF'te Madde ${i} yok`);
+  }
+
   // Dil: Ayarlar → English; arayüz, kayıtlı ayar ve yapay zekâ cevap dili İngilizceye geçer.
   await page.locator(".sidebar-foot .side-btn").last().click();
   await page.getByRole("tab", { name: "Görünüm" }).click();

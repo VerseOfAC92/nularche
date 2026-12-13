@@ -920,6 +920,10 @@ button.status-pill:hover { color: var(--nlc-text-primary); border-color: var(--n
 .app.single-window .main { width: 100%; }
 
 @media print {
+  /* Yalnızca notun kendisi basılır: pencere çubuğu ve sabit konumlu arayüz her sayfanın üstüne basılıp içeriği örtüyordu. */
+  :root { --frame-top: 0px !important; }
+  :root[data-frame="mac"] .app { padding-top: 0 !important; }
+  .titlebar, .sidebar-toggle, .sidebar.peek, .side-panel, .col-bar, .col-dock, .person-panel, .reading-pill, .writing-timer, .slides-bar, .page-preview, .pop, .db-pop, .overlay, .grapheus-pill,
   .find-bar, .word-stats, .nl-fold-toggle, .focus-hud, .focus-picker, .eidolon, .nai-panel, .toast, .drawing-edit, .media-actions, .status-pill { display: none !important; }
   .main { background: #fff !important; }
   .main .page { background: #fff !important; color: #000 !important; backdrop-filter: none !important; }

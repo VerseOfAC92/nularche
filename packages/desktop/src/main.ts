@@ -926,7 +926,15 @@ function registerIpc(): void {
     const name = typeof suggestedName === "string" && suggestedName ? suggestedName.replace(/[\\/:*?"<>|]/g, "-") : "Node";
     const res = await dialog.showSaveDialog({ defaultPath: `${name}.pdf`, filters: [{ name: "PDF", extensions: ["pdf"] }] });
     if (res.canceled || !res.filePath) return null;
-    const data = await e.sender.printToPDF({ printBackground: false, pageSize: "A4" });
+    // A4, okunur kenar boşlukları (inç) ve altta "sayfa / toplam" numarası; notun dışındaki arayüz yazdırma stilinde gizlidir.
+    const data = await e.sender.printToPDF({
+      printBackground: false,
+      pageSize: "A4",
+      margins: { top: 0.6, bottom: 0.7, left: 0.7, right: 0.7 },
+      displayHeaderFooter: true,
+      headerTemplate: "<span></span>",
+      footerTemplate: '<div style="width:100%;font-size:8px;color:#888;text-align:center;font-family:-apple-system,sans-serif"><span class="pageNumber"></span> / <span class="totalPages"></span></div>',
+    });
     await writeFile(res.filePath, data);
     return res.filePath;
   });
