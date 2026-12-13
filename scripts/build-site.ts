@@ -27,6 +27,7 @@ export const SITE_IMAGES: Record<string, string> = {
   "assets/anamnesis.png": "docs/screenshots/site/anamnesis-light.png",
   "assets/organise.png": "docs/screenshots/site/archipelago-lavender.png",
   "assets/eidolon.png": "docs/screenshots/site/eidolon-dark.png",
+  "assets/colloquium.png": "docs/screenshots/site/colloquium-dark.png",
 };
 
 const esc = (s: string) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);

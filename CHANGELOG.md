@@ -2,8 +2,9 @@
 
 ## 3.5.0
 
-Nularche AI gets a face, a voice and a memory, in the desktop app and in Nularche Web 1.5. Every new part has its own
-Nularche name, explained in the Nularche language window and the README glossary.
+Nularche AI gets a face, a voice and a memory, and meetings and follow-up move into your notes, in the desktop app and
+in Nularche Web 1.5. Every new part has its own Nularche name, explained in the Nularche language window and the README
+glossary.
 
 ### Eidolon
 - A draggable hologram mask (drawn on a canvas from the Nularche medallion) replaces the Nularche AI button; its
@@ -64,12 +65,61 @@ Nularche name, explained in the Nularche language window and the README glossary
   reminders reach the iPhone and ring even while Nularche is closed. Repeats are managed by Nularche.
 - Prooimion includes today's and overdue reminders.
 
+### Colloquium (meeting notes)
+- A meeting note from a calendar event (Meeting note (Colloquium)) or the command palette (New meeting note): title,
+  time and participants, in the Meetings Arche or a chosen place; the same event within 12 hours reopens the same note;
+  recurring meetings (Google `recurringEventId`, CalDAV `UID`) keep their notes in one folder. Locked, sealed and
+  Crypta places are never used. The note keeps its meeting fields (`meeting:` in the frontmatter).
+- Recording mixes the microphone with the computer's audio (desktop: system loopback; on macOS the app's own window is
+  the capture source, so only System Audio Recording permission is asked and the screen is never captured; web: a
+  shared browser tab's audio). Pause, Off the record (a marker in the transcript, nothing recorded meanwhile), a
+  floating indicator on other notes, and a one-time notice about Gemini's free tier and recording consent.
+- 5-minute parts are uploaded to `Attachments/` and transcribed in order with Gemini (timestamps, speakers, the
+  previous part's ending, participants and Onomasticon terms) into a Transcript page under the meeting note; each part
+  keeps a playable recording link, written relative to the transcript like every other link.
+- Enhance note: the user's notes plus the transcript become a structured callout (summary, decisions, action items with
+  timestamps) staged as an Eidolon preview; action items become reminder proposals and a follow-up email card (copy or
+  open in the mail app). Built-in templates (general, one-on-one, customer, interview, status, lecture) and custom
+  ones; note language follows the interface or is chosen. Optional automatic enhance when recording ends.
+- Import a recording: an audio file becomes a meeting note; files over 14 MB go to the Gemini Files API (resumable
+  upload, deleted afterwards) and are transcribed in 20-minute windows.
+- Retention: transcripts and their recordings move to the Trash after 7, 30, 90 or 365 days (or never); the Trash
+  keeps the recordings with the transcript and restores them together. The meeting note stays.
+
+### Prodromos, Prosopon, Epode and Onomasticon
+- **Prodromos:** a notification before a meeting (default 10 minutes, or off) and a prep card with the participants,
+  previous meetings with them or in the series, open reminders and an optional prep note from Eidolon built from those
+  notes only. Also from Prep (Prodromos) on a calendar event.
+- **Prosopon:** people pages for meeting participants (matched by email, own addresses excluded) in the People Arche,
+  listing meetings, open tasks and the next meeting.
+- **Epode:** saved Nularche AI requests with built-in examples, shown as chips and in a "/" menu in Eidolon's chat, and
+  "save this request as an Epode"; managed in Settings → AI → Epode.
+- **Onomasticon:** a custom vocabulary (term, optional hint) used by transcription, enhancing and dictation.
+
+### Grapheus (desktop)
+- Voice typing in any app: a global shortcut (default Alt+Shift+Space) opens a small non-focusing window that records;
+  the second press sends the audio to Gemini (the two newest flash-lite models first, 15 s per model, at most three),
+  optional light clean-up, clipboard, then paste into the frontmost app (macOS: Accessibility and System Events
+  permission; Windows: SendKeys; Linux: xdotool). The window shows the result in the interface language, with a
+  button for a missing permission; recent dictations optionally kept locally (7 days, at most 20).
+- Recording a new shortcut releases the global one first; a shortcut that can't be taken keeps the previous one.
+
+### Exports
+- Save as PDF prints only the note: print styles hide the title bar and every fixed part of the interface (the title
+  bar used to be printed on each page, hiding the first line of the next page); A4 with margins and page numbers.
+- Word, RTF and plain text share one block model: paragraphs inside list items keep the item's indent, each Word
+  numbered list has its own counter and start number, RTF list items use a matching tab stop, and plain text keeps
+  numbers, bullets, nesting and link addresses.
+
 ### Changes
 - Strata no longer takes scheduled automatic snapshots: only **Take now** and the snapshot taken before a restore.
 
 ### Security
 - An open Crypta note's decrypted title is no longer sent with AI requests.
-- Electron permission handlers allow only audio-only media for Nularche's own window, clipboard and full screen.
+- Electron permission handlers allow only audio-only media for Nularche's own window, clipboard and full screen; the
+  display-media handler answers only Nularche's own page and gives it system audio, never another window or screen.
+- Meeting recordings, transcripts and the Grapheus history never leave the computer except to Gemini with the user's
+  own key; nothing from locked notes or Crypta Arches is sent with meeting prompts.
 - Input limits for voice and memory (voice allow-list, thread ids, audio size and type), and the web app's CSP allows
   only the Gemini Live WebSocket endpoint in addition.
 
@@ -78,6 +128,10 @@ Nularche name, explained in the Nularche language window and the README glossary
   location) and Prooimion in the browser, with the Gemini key kept in the tab's memory.
 - YouTube fixes, Scholion and timestamps, and Mnemon reminders with browser notifications (Apple Reminders sync is
   desktop only).
+- Colloquium (microphone plus a shared tab's audio), Prodromos, Prosopon, Epode, Onomasticon and recording import in
+  the browser. Grapheus is desktop only.
+- Node's `path` shim in the web build resolves relative paths against the root instead of calling `process.cwd()`, which
+  also fixes link rewriting when a note is moved in the browser.
 
 ### Fixes
 - The New Writing Project menu no longer overlaps the sidebar when the sidebar shows a scrollbar.

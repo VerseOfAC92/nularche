@@ -81,6 +81,9 @@ entirely in your browser tab with your own Gemini key:
   draft notes from them.
 - **Mnemon reminders** on the Calendar page, in notes and with Eidolon, with browser notifications while the tab is
   open.
+- **Meeting notes in the browser:** Colloquium records your microphone and, if you share it, the audio of the browser
+  tab your meeting runs in; the transcript fills in during the meeting and the note is enhanced with your Gemini key.
+  Prodromos prep, people pages, Epodes, Onomasticon and importing a recording work here too.
 
 ### Nularche Web 1.0 (22 November 2026)
 
@@ -111,6 +114,7 @@ What stays in the desktop app:
 | Apple Calendar (iCloud) | Apple doesn't let browsers connect to iCloud's calendar server, and Nularche has no server in between. |
 | Apple Reminders sync and reminders while Nularche is closed | Apple Reminders is reached through the Mac itself; a browser can only notify while its tab is open. |
 | Claude, ChatGPT, Codex and Antigravity connections | They work through desktop apps and MCP; the web version uses Gemini. |
+| Grapheus (voice typing in any app) and recording the whole computer's audio | A browser can't listen to other apps or type into them; in the browser, Colloquium records a shared tab's audio instead. |
 | Strata snapshots, Ark backups and .nla archive import/export | They need the computer's file system and keychain. |
 | Keeping Hypomnema (AI memory) only on one computer | The web version reaches your Origin through Google Drive, so its memory is the synced one. |
 | Opening the Origin folder, file pickers, automatic updates | Desktop features. |
@@ -123,6 +127,10 @@ Nularche 3.5 gives Nularche AI a face, a voice and a memory. **Eidolon**, a holo
 medallion, replaces the AI button: drag it anywhere, click it, and talk to your notes by text or by voice in English or
 Turkish. It knows the note you have open, searches across all of them, and every change it suggests is shown as a
 preview first. It remembers only what you approve, and it can greet each day with a short summary.
+
+3.5 also brings **meetings and follow-up** into your notes: record a meeting, watch the transcript fill in while you
+talk, and turn your notes into a structured meeting note with action items, reminders and a follow-up email. Prepare
+for the next one with what was said last time, keep a page for each person you meet, and dictate into any app.
 
 <p align="center">
   <img src="docs/screenshots/eidolon-dark.png" width="860" alt="Eidolon's chat bubble next to the hologram mask: a launch-day checklist proposed for the Project note, shown as a preview with Apply and Discard" />
@@ -215,6 +223,74 @@ preview first. It remembers only what you approve, and it can greet each day wit
 - Reminders live in your Origin and travel with Google Drive sync; if two computers change them at the same time they
   are merged reminder by reminder. Prooimion includes today's reminders.
 
+**Colloquium: meeting notes**
+
+<p align="center">
+  <img src="docs/screenshots/colloquium-dark.png" width="860" alt="A meeting note while recording: the Colloquium bar with the timer, Pause, Off the record, Finish and Transcript, the enhanced note from Eidolon with summary, decisions and action items, the participants and your own notes" />
+</p>
+
+- **Start from your calendar.** On an event, choose **Meeting note (Colloquium)**: Nularche creates a note with the
+  title, time and participants in the **Meetings** Arche (Settings → Meetings decides where), and opening it again
+  brings you back to the same note. **New meeting note** in the command palette works without an event.
+- **Record and keep writing.** **Start recording** captures your microphone and, on the desktop, the computer's audio,
+  so the other side of a Zoom, Meet or Teams call is in it too (on a Mac, macOS asks once for "System Audio Recording";
+  the screen is never recorded). Keep typing your own notes while it runs, pause it, or press **Off the record**:
+  nothing is recorded until you resume, and the transcript shows where the break was. A small recording indicator
+  follows you to other notes.
+- **A transcript that fills in during the meeting.** The recording is cut into 5-minute parts; each one is transcribed
+  with your Gemini key as soon as it ends, with timestamps and speakers, into a **Transcript** page under the meeting
+  note. Every part keeps its recording, so you can listen to it again right there.
+- **Enhance note.** When you finish (or whenever you press **Enhance note**), Nularche AI combines your notes and the
+  transcript into a structured meeting note at the top of the page: a summary, decisions and action items with
+  timestamps. It arrives as a preview in Eidolon, like every AI edit: **Apply** or **Discard**. Action items are offered
+  as Mnemon reminders, and a **follow-up email** for the participants is ready to copy or open in your mail app.
+- **Templates.** General meeting, one-on-one, customer call, interview, status update and lecture, plus your own
+  (sections become headings, and your guidance tells the AI what to focus on). Choose the note's language or follow the
+  interface.
+- **Recurring meetings** keep their notes together in one folder. **Import a recording** (Meeting note from an audio
+  file…) to turn an existing audio file into a meeting note with a transcript; long recordings are sent to Gemini's
+  file storage with your key and removed when the work is done.
+- **Your recordings, your rules.** Recordings stay in your Origin's `Attachments` folder. Before the first recording
+  Nularche explains what goes to Gemini (on the free tier Google may use it to improve its products) and reminds you to
+  tell the participants. In **Settings → Meetings → Transcripts and recordings** you can have transcripts and their
+  recordings moved to the Trash after 7, 30, 90 or 365 days; the meeting note itself stays.
+
+**Prodromos, Prosopon and Epodes: before and after the meeting**
+
+<p align="center">
+  <img src="docs/screenshots/meetings-settings-light.png" width="860" alt="Settings → Meetings: where meeting notes go, the default template, recording the computer's audio, automatic enhancing, the note language, recurring meeting folders and how long transcripts and recordings are kept" />
+</p>
+
+- **Prodromos: meeting prep.** A notification a few minutes before a meeting (10 by default, or off) opens a prep card:
+  the participants, your previous meetings with them or in the same series, open reminders, and, on request, a short
+  prep note from Eidolon written from those notes only. **Prep (Prodromos)** on any calendar event opens it too.
+- **Prosopon: people pages.** Meetings opened from the calendar can create a page for each participant in the
+  **People** Arche, matched by email. A person's page lists every meeting with them, open tasks and the next meeting.
+  Your own addresses never get a page.
+- **Epodes: saved AI commands.** Save a request you use often ("Decisions and owners", "Follow-up email", "Risks and
+  open questions", "Executive summary") and call it with **/** in Eidolon's chat, or with one click on its chip.
+  Manage them in **Settings → AI → Epode**.
+- **Onomasticon: your vocabulary.** List the names, products and acronyms you use (with an optional hint) in
+  **Settings → Meetings**, and transcripts, enhanced notes and dictation spell them right.
+
+**Grapheus: dictate into any app (desktop)**
+
+- Press a shortcut (⌥⇧Space by default; choose your own in **Settings → Meetings → Grapheus**), speak, and press it
+  again: a small window shows that it is listening, your words are turned into text with your Gemini key (lightly
+  cleaned up if you like: filler words, repetitions and punctuation), and the text is pasted where you were typing, in
+  any app. Short dictations use Gemini's fast models and come back in a second or two.
+- Pasting needs macOS's **Accessibility** permission (and, on first use, permission to control System Events); without
+  it the text is copied and the window tells you why, with a button that opens the setting. Recent dictations can be
+  kept on this computer only (7 days, at most 20).
+
+**Better exports**
+
+- **PDF** prints only the note: the window's title bar no longer appears on every page (where it hid the first line of
+  each new page), and the PDF gets proper margins and page numbers.
+- **Word, RTF and plain text** keep a list's structure: paragraphs inside a list item stay at the item's indent, each
+  numbered list keeps its own numbers in Word, RTF list text lines up with its wrapped lines, and plain text keeps
+  numbers, bullets, nesting and link addresses.
+
 **Also in 3.5**
 
 - **Strata snapshots are now taken only when you press Take now** (and before a restore, so it can be undone).
@@ -222,7 +298,8 @@ preview first. It remembers only what you approve, and it can greet each day wit
 - Crypta: an open Crypta note's title is no longer sent with AI requests.
 - The desktop app now grants a page only the permissions it needs: the microphone (audio only, for Nularche's own
   window), the clipboard and full screen.
-- Eidolon, Hypomnema and Prooimion are explained in the Nularche language window.
+- Eidolon, Hypomnema, Prooimion, Colloquium, Prodromos, Prosopon, Epode, Onomasticon and Grapheus are explained in
+  the Nularche language window.
 
 ## What's new in 3.0.0
 
@@ -945,6 +1022,9 @@ settings grouped in cards on the right. The window remembers the last category y
 - **Automation:** Sigils, Rites and Conduit rules.
 - **Notes and Origin:** your notes folder, startup and new-note options, excluded files, Ark backups, archives and
   import.
+- **Meetings:** Colloquium (where meeting notes go, templates, computer audio, automatic enhancing, note language,
+  recurring meeting folders, how long transcripts and recordings are kept), Prodromos, people pages, Onomasticon and
+  Grapheus.
 - **Shortcuts**, **Publishing**, **Calendar**, **AI** and **About** (what Nularche is and does, version, licence,
   the support email and the Nularche vocabulary).
 
@@ -1011,6 +1091,7 @@ Press **⌘ /** (macOS) or **Ctrl + /** (Windows, Linux) in the app to see this 
 | Add comment · Create checkpoint | ⌥ ⌘ M · ⌥ ⌘ S | Ctrl + Alt + M · Ctrl + Alt + S |
 | Open a note beside (split view) | ⌥ ⌘ \ | Ctrl + Alt + \ |
 | Writing timer | ⌥ ⌘ P | Ctrl + Alt + P |
+| Grapheus: start and stop dictation (any app, desktop) | ⌥ ⇧ Space | Alt + Shift + Space |
 | Hide / show the sidebar | ⌥ ⌘ B | Ctrl + Alt + B |
 | Outline: new row · indent · outdent · row notes | ↩ · Tab · ⇧ Tab · ⌘ ↩ | Enter · Tab · Shift + Tab · Ctrl + Enter |
 
@@ -1029,7 +1110,9 @@ notes: `ui.json` (preferences, word log), `history/` (snapshots and named checkp
 `capture.json` (smart-capture rules), `snippets/` (CSS snippets), `annotations/` (Lectio highlights),
 `anamnesis.json` (flashcard review state), `reminders.json` (Mnemon reminders) and `hypomnema.json` (Nularche AI's memory, unless you keep it only on this
 computer, in `ai/`). `ai/` also holds Nularche AI's request history and the semantic search index; it stays on this
-computer. `snapshots/` holds the encrypted Strata snapshots; like automatic version
+computer. Meeting recordings are ordinary files in `Attachments/`, and a meeting's transcript is a page under its
+meeting note. Grapheus keeps recent dictations (if you allow it) in `grapheus-history.json` in the app data folder.
+`snapshots/` holds the encrypted Strata snapshots; like automatic version
 history, they stay on this computer and are never synced to Google Drive. Automatic backups go to the folder you choose.
 
 **Uninstall:** delete `Nularche.app` (macOS), use **Settings → Apps** (Windows) or run `sudo apt remove nularche`
@@ -1085,6 +1168,12 @@ rm -rf ~/Library/Preferences/io.nularche.app ~/Library/Application\ Support/Nula
 | **Prooimion** | Today's summary, offered on the first launch of the day. |
 | **Scholion** | A YouTube video in a side column with your notes beside it; timestamps jump the video to that moment. |
 | **Mnemon** | Reminders: on the Calendar, in notes and with Eidolon; synced with Apple Reminders on the Mac. |
+| **Colloquium** | Meeting notes: recording, a transcript that fills in during the meeting, and an enhanced note with action items. |
+| **Prodromos** | Meeting prep: previous meetings, open tasks and a short prep note. |
+| **Prosopon** | A people page: meetings with a person and open tasks in one place. |
+| **Epode** | A saved Nularche AI request; call it with "/" in the chat. |
+| **Onomasticon** | Custom vocabulary: names, products and acronyms spelled right in transcripts. |
+| **Grapheus** | Voice typing in any app (desktop): shortcut, speak, paste. |
 
 ## Development
 

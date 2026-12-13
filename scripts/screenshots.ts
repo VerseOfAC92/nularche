@@ -8,6 +8,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { _electron as electron, type Page } from "playwright-core";
 import { projectRoot } from "../packages/core/src/config.ts";
+import { composeEnhancedBody } from "../packages/core/src/colloquium.ts";
 import { addProperty, defaultDatabase, newView, serializeDatabase } from "../packages/core/src/database.ts";
 import { startFakeDrive } from "../packages/core/test/fake-drive.ts";
 
@@ -854,6 +855,86 @@ try {
   await page.mouse.move(700, 10);
   await page.waitForTimeout(800);
   await shot("mnemon-dark");
+
+  // Toplantılar: Colloquium toplantı notu (kayıt sürerken; toparlanmış not, katılımcılar) ve Ayarlar → Toplantılar.
+  const half = 1_800_000;
+  const meetStart = Math.floor(Date.now() / half) * half;
+  const created = (await api("/api/colloquium/meetings", {
+    title: "Launch review",
+    start: meetStart,
+    end: meetStart + 2 * half,
+    attendees: [
+      { name: "Mia Torres", email: "mia@example.com" },
+      { name: "Sam Okafor", email: "sam@example.com" },
+      { name: "Alex", email: "alex@gmail.com", self: true },
+    ],
+    peopleEnabled: true,
+    ownEmails: ["alex@gmail.com"],
+    lang: "en",
+  })) as unknown as { note: { id: string; body: string } };
+  const meetingBody = composeEnhancedBody(
+    created.note.body.replace(/- \n?$/, "- Installer sizes look fine on every OS\n- Ask Mia about the banner for the site\n"),
+    {
+      summary: [
+        "### Summary",
+        "",
+        "The team agreed to ship 3.5 on Thursday once the installers pass on every OS (12:40). Mia will refresh the site the same day; Sam owns the release notes (18:05).",
+        "",
+        "### Decisions",
+        "",
+        "- Ship on Thursday, no version bump (12:40)",
+        "- Keep the web release in step with the desktop app (21:15)",
+      ].join("\n"),
+      actions: [
+        { text: "Publish the installers for every OS", owner: "Sam" },
+        { text: "Update the site and the download button", owner: "Mia" },
+        { text: "Send the release notes to the newsletter", owner: "Alex" },
+      ],
+    },
+    { title: "Meeting note · Eidolon", actions: "Action items" },
+  );
+  await page.evaluate(
+    async ([id, body]) => void (await fetch(`/api/nodes/${id}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ body }) })),
+    [created.note.id, meetingBody] as const,
+  );
+  await page.emulateMedia({ colorScheme: "dark" });
+  await page.evaluate((id) => (location.hash = id), created.note.id);
+  await page.getByTestId("col-bar").waitFor({ timeout: 10_000 });
+  // Kayıt: mikrofon yerine yapay bir ses (sistem izni beklenmesin); bilgisayar sesi kapalı.
+  await page.evaluate(() => {
+    (window as unknown as { nularcheTestMic: () => MediaStream }).nularcheTestMic = () => {
+      const ac = new AudioContext();
+      const osc = ac.createOscillator();
+      const gain = ac.createGain();
+      gain.gain.value = 0.45;
+      osc.connect(gain);
+      const dest = ac.createMediaStreamDestination();
+      gain.connect(dest);
+      osc.start();
+      return dest.stream;
+    };
+  });
+  const sysBox = page.getByTestId("col-bar").locator("input[type=checkbox]");
+  if ((await sysBox.count()) && (await sysBox.isChecked())) await sysBox.uncheck();
+  await page.getByTestId("col-start").click();
+  await page.getByTestId("col-privacy-ok").click().catch(() => undefined);
+  await page.getByTestId("col-pause").waitFor({ timeout: 10_000 });
+  await page.mouse.move(700, 10);
+  await page.waitForTimeout(12_500);
+  await shot("colloquium-dark");
+  // Ayarlar görüntüsü varsayılanlarla: kayıt arkada sürer (bitince toparlama başlardı), bilgisayar sesi yeniden açılır.
+  await page.emulateMedia({ colorScheme: "light" });
+  await page.locator(".sidebar-foot .side-btn").last().click();
+  await page.getByRole("tab", { name: "Meetings" }).click();
+  await page.getByText("Colloquium", { exact: true }).first().waitFor();
+  const systemSetting = page.getByRole("checkbox", { name: /Also record the computer's audio/ });
+  if (!(await systemSetting.isChecked())) await systemSetting.check();
+  await page.waitForTimeout(800);
+  await shot("meetings-settings-light");
+  await page.keyboard.press("Escape");
+  // Kayıt sürerken pencere kapanmaz ("kayıt sürüyor" koruması); görüntüler alındıktan sonra kayıt bitirilir.
+  await page.getByTestId("col-stop").click();
+  await page.getByTestId("col-start").waitFor({ timeout: 30_000 }).catch(() => undefined);
   console.log(`Ekran görüntüleri: ${out}`);
 } catch (err) {
   // Hata anındaki ekran (teşhis için) ham klasöre "hata.png" olarak yazılır; çerçeveleme onu atlar.

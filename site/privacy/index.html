@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Privacy Policy · Nularche</title>
-<meta name="description" content="How Nularche handles your data, including Google Drive and Google Calendar. Last updated: 5 December 2026 (YouTube videos and reminders).">
+<meta name="description" content="How Nularche handles your data, including Google Drive and Google Calendar. Last updated: 13 December 2026 (meeting notes and voice typing).">
 <link rel="icon" href="/assets/logo.png">
 <link rel="stylesheet" href="/assets/site.css?v=a5785b5bd8">
 </head>
@@ -12,7 +12,7 @@
 <header class="bar"><a class="brand" href="/"><img src="/assets/logo.png" alt="" width="32" height="32"> Nularche</a><nav><a href="/">Home</a><a href="https://github.com/VerseOfAC92/nularche/releases/latest">Download</a></nav></header>
 <main class="prose">
 <h1>Nularche Privacy Policy</h1>
-<p><em>Last updated: 5 December 2026 (YouTube videos and reminders)</em></p>
+<p><em>Last updated: 13 December 2026 (meeting notes and voice typing)</em></p>
 <p>Nularche is a free, open-source notes app that runs on your own computer. It is made by VerseOfAC
 (<a href="mailto:verseofac@gmail.com">verseofac@gmail.com</a>). This policy explains what happens to your data when you use Nularche, including
 when you connect Google Drive or Google Calendar.</p>
@@ -85,6 +85,27 @@ Gemini&#39;s embedding API with your own key. Only the resulting numbers are kep
 never synced.</li>
 <li><strong>Prooimion</strong> (the daily summary) is built on your computer from your own data; it is sent to Gemini only if you
 ask Eidolon to read it aloud.</li>
+</ul>
+<h2>Meeting notes and voice typing</h2>
+<ul>
+<li><strong>Recordings.</strong> When you record a meeting (Colloquium), the audio from your microphone and, if you choose, your
+computer&#39;s audio (or, in the browser, a tab you share) is saved as files in your Origin&#39;s <code>Attachments</code> folder. On a
+Mac, macOS asks once for &quot;System Audio Recording&quot;; Nularche never records your screen. Nularche shows a notice before
+your first recording; many countries require everyone in a meeting to agree to being recorded, and telling them is
+your responsibility.</li>
+<li><strong>Transcripts and meeting notes.</strong> Each part of a recording is sent to Google&#39;s Gemini API with your own key to be
+transcribed, together with the names of the participants and your Onomasticon terms. To enhance a meeting note, your
+notes and the transcript are sent the same way. Long imported recordings are uploaded to Gemini&#39;s file storage with
+your key and deleted when the transcript is done (Google deletes such files after 48 hours in any case). On
+Gemini&#39;s free tier Google may use what you send to improve its products; use the paid tier for confidential
+meetings. You can have transcripts and their recordings moved to the Trash after a set time.</li>
+<li><strong>Meeting prep and people pages</strong> (Prodromos, Prosopon) are built on your computer from your own notes and calendar.
+A prep note is written by Gemini only when you ask, from your previous meeting notes with those participants
+(never locked or Crypta notes). Participant names and email addresses come from your calendar and stay in your notes.</li>
+<li><strong>Voice typing</strong> (Grapheus, desktop app) records only between two presses of your shortcut. The audio is sent to
+Gemini with your key and not stored; the text is put on your clipboard and, if you allow it, pasted into the app you
+are using (macOS asks for Accessibility permission). Recent dictations are kept only on your computer if you turn
+that on (7 days, at most 20).</li>
 </ul>
 <h2>Other connections</h2>
 <ul>
