@@ -201,6 +201,11 @@ export const STRINGS_25 = {
   "gra.failed": { tr: "Ses yazıya çevrilemedi.", en: "The audio couldn't be turned into text." },
   "gra.needModifier": { tr: "⌘, ⌃, ⌥ ya da ⇧ ile birlikte bir tuşa basın…", en: "Press a key together with ⌘, ⌃, ⌥ or ⇧…" },
 
+  // --- Nularche AI penceresi
+  "nai.pendingTitle": { tr: "Onay bekleyen önizlemeler ({count})", en: "Previews waiting for approval ({count})" },
+  "nai.expand": { tr: "Pencereyi büyüt", en: "Enlarge the window" },
+  "nai.shrink": { tr: "Pencereyi küçült", en: "Make the window smaller" },
+
   // --- Sözlük
   "gloss.colloquium": {
     tr: "Toplantı notu: kayıt, toplantı sürerken bölüm bölüm döküm, kayıt dışı düğmesi ve notlarınızla dökümden düzenli not.",

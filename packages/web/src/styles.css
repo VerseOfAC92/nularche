@@ -393,6 +393,12 @@ kbd { font: 11px var(--nlc-mono); color: var(--nlc-text-secondary); border: 1px 
 .nai-proposal-actions { padding: 6px 10px 8px; gap: 6px; }
 .nai-proposal.applied { border-color: var(--nlc-ok); }
 .nai-proposal.stale, .nai-proposal.discarded { opacity: 0.7; }
+.nai-pending { flex: none; max-height: 48%; overflow-y: auto; border-top: 1px solid var(--nlc-border-subtle); padding: 8px 12px 4px; background: color-mix(in srgb, var(--nlc-accent-glow) 45%, var(--nlc-bg-elevated)); }
+.nai-pending-title { display: flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--nlc-accent-primary); }
+.nai-pending .nai-proposal { background: var(--nlc-bg-elevated); }
+.nai-panel.large { width: min(760px, calc(100vw - 32px)); height: min(860px, calc(100vh - 40px)); }
+.nai-panel.large .nai-proposal .diff-view { max-height: 420px; }
+.nai-head .icon-btn.on { color: var(--nlc-accent-primary); }
 .eid-settings { display: flex; gap: 20px; align-items: flex-start; flex-wrap: wrap; }
 .eid-preview { width: 110px; height: 110px; display: grid; place-items: center; border-radius: 14px; background: radial-gradient(circle, rgba(79, 209, 197, 0.08), transparent 70%); }
 .eidolon.eid-static { position: static; filter: none; }

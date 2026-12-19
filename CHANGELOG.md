@@ -14,6 +14,10 @@ glossary.
   starts a new one and a conversation can be saved as a note in the Shadow.
 - In automatic mode every write is staged as a preview (update, append, rearrange or create) with a diff, **Apply**,
   **Discard** and one-click undo; a preview whose note changed since is marked stale and not applied.
+- Previews waiting for approval stay in a pinned section above the message box, so they remain in view while the
+  conversation scrolls and after a voice conversation ends; a button in the header enlarges the window (remembered).
+- Voice: a change proposed while Gemini Live closes the spoken turn is recorded in the same turn as the answer;
+  previously it could land in a separate turn that stayed "thinking" and scrolled out of view.
 - Voice conversations know the open note (title and content; locked and Crypta notes stay hidden), record turns
   against it and are told when another note is opened.
 - Semantic search tool: notes are chunked and embedded with the Gemini embedding API (256 dimensions); the local
