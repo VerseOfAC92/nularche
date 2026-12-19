@@ -246,7 +246,21 @@ try {
   // Düzenleme önce önizleme önerisidir: not değişmez; "Uygula" ile yazılır.
   await page.getByTestId("nai-apply").waitFor({ timeout: 10_000 });
   assert.match((await page.locator(".editor .ProseMirror").innerText()).trim(), /^hatalı içerik$/);
-  await page.getByTestId("nai-apply").click();
+  // Bekleyen önizleme yazı alanının üstünde sabit durur; konuşma geçmişi kaysa da görünür kalır.
+  await page.getByTestId("nai-pending").getByTestId("nai-apply").waitFor();
+  assert.equal(await page.locator(".nai-body [data-testid=nai-apply]").count(), 0, "bekleyen önizleme geçmişin içinde kalmamalı");
+  await page.locator(".nai-body").evaluate((el) => el.scrollTo({ top: 0 }));
+  assert.ok(await page.getByTestId("nai-pending").isVisible(), "önizleme geçmiş kayınca da görünür olmalı");
+  // Büyüt düğmesi pencereyi genişletir; tercih kalıcıdır, geri küçültülür.
+  const small = (await page.getByTestId("nai-panel").boundingBox())!;
+  await page.getByTestId("nai-size").click();
+  await page.waitForTimeout(150);
+  const big = (await page.getByTestId("nai-panel").boundingBox())!;
+  assert.ok(big.width > small.width + 100 && big.height >= small.height, `pencere büyümedi: ${small.width}x${small.height} → ${big.width}x${big.height}`);
+  await shot("6c-onizleme-buyuk");
+  await page.getByTestId("nai-size").click();
+  await page.getByTestId("nai-pending").getByTestId("nai-apply").click();
+  await page.getByTestId("nai-pending").waitFor({ state: "detached", timeout: 10_000 });
   await page.locator(".editor .ProseMirror", { hasText: "Gemini tarafından düzeltilmiş içerik" }).waitFor({ timeout: 10_000 });
   await page.getByText("Gemini tarafından düzeltilmiş içerik").first().waitFor({ timeout: 10_000 });
   await page.getByText("gemini-3.6-flash", { exact: false }).first().waitFor({ timeout: 5_000 });

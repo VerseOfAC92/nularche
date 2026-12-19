@@ -163,6 +163,8 @@ export function NularcheAI({
   const [sending, setSending] = useState(false);
   // Yalnızca cevap: yapay zekâ notları değiştiremez (soru sormak ya da özet istemek için güvenli mod).
   const [replyOnly, setReplyOnly] = usePref<boolean>("naiReplyOnly", false);
+  // Büyük pencere: uzun cevaplar ve önizlemeler için; tercih kalıcıdır.
+  const [large, setLarge] = usePref<boolean>("naiLarge", false);
   const listRef = useRef<HTMLDivElement>(null);
   const drag = useDraggable("nlc-eidolon-pos");
   const [assistantName] = usePref<string>("eidolonName", "");
@@ -204,6 +206,8 @@ export function NularcheAI({
   const needsSetup = webSession ? !autoOn : !!desktop && !autoOn && (!status || !provider || !connected);
   // Gemini modunda yalnızca bu konuşmanın turları; diğer bağlantılarda bütün istekler.
   const ordered = useMemo(() => [...requests].reverse().filter((r) => !autoOn || r.thread === thread).slice(-30), [requests, autoOn, thread]);
+  // Onay bekleyen önizlemeler konuşma geçmişinde kaybolmasın diye yazı alanının üstünde ayrıca toplanır.
+  const pending = useMemo(() => ordered.flatMap((r) => (r.proposals ?? []).filter((p) => p.status === "pending").map((p) => ({ r, p }))), [ordered]);
   const busy = requests.some((r) => r.status === "received" || (autoOn && r.status === "pending"));
   const eidolonState: EidolonState = !connected
     ? "offline"
@@ -392,7 +396,7 @@ export function NularcheAI({
     place();
     window.addEventListener("resize", place);
     return () => window.removeEventListener("resize", place);
-  }, [open, proo, place, drag.pos]);
+  }, [open, proo, place, drag.pos, large]);
 
   function startNewConversation() {
     const id = newThread();
@@ -616,7 +620,7 @@ export function NularcheAI({
   return (
     <>
     {eidolon}
-    <div className="nai-panel nai-bubble" role="dialog" aria-label={name} ref={panelRef} style={panelStyle}>
+    <div className={`nai-panel nai-bubble ${large ? "large" : ""}`} role="dialog" aria-label={name} ref={panelRef} style={panelStyle} data-testid="nai-panel">
       <header className="nai-head">
         <span className="nai-title">{name}</span>
         {provider && (
@@ -640,6 +644,9 @@ export function NularcheAI({
             <Icon name="eraser" />
           </button>
         )}
+        <button className={`icon-btn ${large ? "on" : ""}`} onClick={() => setLarge(!large)} title={t(large ? "nai.shrink" : "nai.expand")} data-testid="nai-size">
+          <Icon name="maximize" size={15} />
+        </button>
         <button className="icon-btn" onClick={() => onOpenChange(false)} title={t("nai.minimize")}>
           —
         </button>
@@ -677,7 +684,7 @@ export function NularcheAI({
                       <Icon name="x" size={14} /> {t("nai.cancel")}
                     </button>
                   )}
-                  {autoBridge && autoOn && (r.status === "failed" || (r.status !== "done" && Date.now() - r.createdAt > 60_000)) && (
+                  {autoBridge && autoOn && !r.voice && (r.status === "failed" || (r.status !== "done" && Date.now() - r.createdAt > 60_000)) && (
                     <button
                       className="nai-copy"
                       onClick={async () => {
@@ -703,7 +710,7 @@ export function NularcheAI({
                   )}
                 </div>
                 {r.reply && <div className="nai-reply">{r.reply}</div>}
-                {(r.proposals ?? []).map((p) => (
+                {(r.proposals ?? []).filter((p) => p.status !== "pending").map((p) => (
                   <ProposalCard key={p.id} p={p} onApply={() => void applyProposal(r, p)} onDiscard={() => void discardProposal(r, p)} onOpenNode={onOpenNode} />
                 ))}
                 {r.email && <EmailCard email={r.email} onToast={onToast} />}
@@ -740,6 +747,16 @@ export function NularcheAI({
             ))}
           </div>
 
+          {pending.length > 0 && (
+            <div className="nai-pending" data-testid="nai-pending">
+              <div className="nai-pending-title">
+                <Icon name="bell-ringing" size={14} /> {t("nai.pendingTitle", { count: pending.length })}
+              </div>
+              {pending.map(({ r, p }) => (
+                <ProposalCard key={p.id} p={p} onApply={() => void applyProposal(r, p)} onDiscard={() => void discardProposal(r, p)} onOpenNode={onOpenNode} />
+              ))}
+            </div>
+          )}
           {voiceMode !== "off" && (
             <div className="nai-live" data-testid="nai-live">
               <span className={`nai-live-dot ${voiceMode}`} />

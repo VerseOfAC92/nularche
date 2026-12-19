@@ -265,13 +265,17 @@ export function createAutoService(ctx: AutoServiceContext) {
     // Tur kaydı: kullanıcının sözü ve cevap birikir; araç çağrısı ya da tur sonunda istek olarak yazılır.
     let userText = "";
     let modelText = "";
-    let requestId: string | null = null;
-    const ensureRequest = async () => {
-      if (requestId) return requestId;
-      const req = await activity.createRequest({ provider: "gemini", label: userText.trim().slice(0, 60) || "🎙", instruction: userText.trim() || "🎙", nodeId, language: uiLang, thread, preview: true, voice: true });
-      await activity.takeRequest(req.id, "Gemini Live");
-      requestId = req.id;
-      return req.id;
+    // Turun isteği tek bir söz (promise) olarak tutulur: araç çağrısı isteği oluştururken tur biterse tur sonu aynı
+    // isteği bekleyip tamamlar. Eskiden ikinci bir istek açılıyordu; önizleme cevapsız, "düşünüyor" görünen ayrı bir
+    // turda kalıp gözden kayboluyordu.
+    let turnRequest: Promise<string> | null = null;
+    const ensureRequest = () => {
+      turnRequest ??= (async () => {
+        const req = await activity.createRequest({ provider: "gemini", label: userText.trim().slice(0, 60) || "🎙", instruction: userText.trim() || "🎙", nodeId, language: uiLang, thread, preview: true, voice: true });
+        await activity.takeRequest(req.id, "Gemini Live");
+        return req.id;
+      })();
+      return turnRequest;
     };
     const models = await liveModelOrder(key);
     if (!models.length) return { ok: false, reason: "model" };
@@ -294,13 +298,16 @@ export function createAutoService(ctx: AutoServiceContext) {
         onTurnComplete: () => {
           const u = userText.trim();
           const m = modelText.trim();
-          const had = requestId;
+          const had = turnRequest;
           userText = "";
           modelText = "";
-          requestId = null;
+          // Araç çağrısı yapılan turda Live önce kullanıcı turunu kapatır, cevabı önerinin ardından söyler: istek açık
+          // kalır, cevap geldiğinde aynı tura yazılır (önizleme ile cevap aynı yerde görünür).
+          if (had && !m) return void had.then((id) => emit({ type: "turn", requestId: id }), () => undefined);
+          turnRequest = null;
           void (async () => {
-            if (!record || (!u && !m)) return emit({ type: "turn", requestId: null });
-            const id = had ?? (await activity.createRequest({ provider: "gemini", label: u.slice(0, 60) || "🎙", instruction: u || "🎙", nodeId, language: uiLang, thread, preview: true, voice: true })).id;
+            if (!record || (!u && !m && !had)) return emit({ type: "turn", requestId: null });
+            const id = had ? await had : (await activity.createRequest({ provider: "gemini", label: u.slice(0, 60) || "🎙", instruction: u || "🎙", nodeId, language: uiLang, thread, preview: true, voice: true })).id;
             await activity.completeRequest(id, m || "—", false, `Gemini Live · ${model}`);
             emit({ type: "turn", requestId: id });
           })().catch(() => emit({ type: "turn", requestId: null }));
@@ -323,6 +330,10 @@ export function createAutoService(ctx: AutoServiceContext) {
         },
         onEnd: (reason, detail) => {
           if (voice?.session === session) voice = null;
+          // Cevabı gelmeden biten turun isteği tamamlanır; "düşünüyor" olarak asılı kalmaz (önizlemesi korunur).
+          const open = turnRequest;
+          turnRequest = null;
+          if (open) void open.then((id) => activity.completeRequest(id, modelText.trim() || "—", false, `Gemini Live · ${model}`)).catch(() => undefined);
           emit({ type: "end", reason, detail });
         },
       });

@@ -20,9 +20,9 @@ beforeEach(async () => {
 });
 afterEach(async () => rm(dir, { recursive: true, force: true }));
 
-const until = async (ok: () => boolean, ms = 5000) => {
+const until = async (ok: () => boolean | Promise<boolean>, ms = 5000) => {
   const end = Date.now() + ms;
-  while (!ok()) {
+  while (!(await ok())) {
     if (Date.now() > end) throw new Error("zaman aşımı");
     await new Promise((r) => setTimeout(r, 20));
   }
@@ -154,6 +154,68 @@ test("sesli düzenleme önizleme önerisi olur, tur Nularche AI kaydına yazıl�
   assert.equal(done.status, "done");
   assert.equal(done.reply, "Ekmeği eklemeyi önerdim.");
   svc.voiceStop();
+  await live.close();
+  await close();
+});
+
+test("araç çağrısıyla aynı anda biten tur: önizleme ve cevap tek istekte, asılı istek kalmaz", async () => {
+  // Gerçek Live sırası: kullanıcının turu araç çağrısıyla birlikte kapanır, cevap önerinin ardından ikinci turda gelir.
+  const store = new NodeStore(dir);
+  await store.ensureRoot();
+  const note = await store.create({ title: "Plan", body: "- a" });
+  const live = await startFakeLive((sock, msg) => {
+    if (msg.setup) return sock.send({ setupComplete: {} });
+    if (msg.realtimeInput?.audio) {
+      sock.send({ serverContent: { inputTranscription: { text: "Nota b ekle" } } });
+      sock.send({ toolCall: { functionCalls: [{ id: "b1", name: "append_to_node", args: { node: note.id, text: "- b" } }] } });
+      sock.send({ serverContent: { turnComplete: true } });
+    }
+    if (msg.toolResponse) {
+      sock.send({ serverContent: { outputTranscription: { text: "Önizlemeye ekledim, onaylarsan yazarım." } } });
+      sock.send({ serverContent: { turnComplete: true } });
+    }
+  });
+  const { svc, close } = await service(live.url, ["gemini-test-live"]);
+  const events: VoiceEvent[] = [];
+  assert.deepEqual(await svc.voiceStart({ thread: "race" }, (e) => events.push(e)), { ok: true });
+  svc.voiceAudio(Buffer.from([0, 0]).toString("base64"));
+  const activity = new AiActivity(dir);
+  const mine = async () => (await activity.listRequests(50)).filter((r) => r.thread === "race");
+  await until(async () => (await mine()).some((r) => r.status === "done" && r.proposals?.length));
+  const reqs = await mine();
+  assert.equal(reqs.length, 1, "tek tur, tek istek");
+  assert.equal(reqs[0].instruction, "Nota b ekle");
+  assert.equal(reqs[0].reply, "Önizlemeye ekledim, onaylarsan yazarım.");
+  assert.equal(reqs[0].proposals?.[0].status, "pending");
+  svc.voiceStop();
+  await live.close();
+  await close();
+});
+
+test("cevap gelmeden kapanan oturum: önizlemeli istek tamamlanır, düşünüyor olarak kalmaz", async () => {
+  const store = new NodeStore(dir);
+  await store.ensureRoot();
+  const note = await store.create({ title: "Yarım", body: "- x" });
+  const live = await startFakeLive((sock, msg) => {
+    if (msg.setup) return sock.send({ setupComplete: {} });
+    if (msg.realtimeInput?.audio) {
+      sock.send({ serverContent: { inputTranscription: { text: "y ekle" } } });
+      sock.send({ toolCall: { functionCalls: [{ id: "y1", name: "append_to_node", args: { node: note.id, text: "- y" } }] } });
+      sock.send({ serverContent: { turnComplete: true } });
+    }
+  });
+  const { svc, close } = await service(live.url, ["gemini-test-live"]);
+  const events: VoiceEvent[] = [];
+  assert.deepEqual(await svc.voiceStart({ thread: "cut" }, (e) => events.push(e)), { ok: true });
+  svc.voiceAudio(Buffer.from([0, 0]).toString("base64"));
+  const activity = new AiActivity(dir);
+  const mine = async () => (await activity.listRequests(50)).filter((r) => r.thread === "cut");
+  await until(async () => (await mine()).some((r) => r.proposals?.length));
+  svc.voiceStop();
+  await until(async () => (await mine()).every((r) => r.status === "done"));
+  const reqs = await mine();
+  assert.equal(reqs.length, 1);
+  assert.equal(reqs[0].proposals?.[0].status, "pending");
   await live.close();
   await close();
 });
